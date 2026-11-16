@@ -13,8 +13,9 @@ the checklist page, what the maintainer's live test keeps, what to build, and wh
 - A scenario is a scripted run of one to three bots against a login and game server that the run starts itself, in process, on a
   scratch schema of `TEST_DATABASE_URL`, with the real world and definitions and the real start-up of the game server (which first has
   to become a library function: part A7.0). Its proof is the answer packets the bots read and the rows in the scratch schema. It never
-  touches `DATABASE_URL`'s PostgreSQL (whatever database it names there), ports 30800, 30810, 30880 or 30890, `config/game.toml`, the
-  repository's `.env` or `target/release`.
+  touches the live PostgreSQL (refused by what sqlx would dial, by an allow-list that is 127.0.0.1:5434 unless configured, and by a
+  check that the server holds no `newshaiya` database: section 3.2), ports 30800, 30810, 30880 or 30890, `config/game.toml`,
+  `logs/live-test-results.json`, the repository's `.env` or `target/release`.
 - A scratch schema separates the players' tables only: `content`, `world`, `defs`, `edits` and the other schemas the data editor names
   are shared by the whole test database. The scenarios that change them (the operator's tools, S11) wait for decision 13, and every
   scenario runs with `scripts = false` (the scripts' stored values are written into the shared `content`), so the script items wait too.
@@ -95,15 +96,32 @@ without `--long`'s parts. `bot scenario run` refuses to run from `target/release
   `DATABASE_URL` fallback of `TestDb::create`** (`crates/game-server/tests/postgres.rs`) or of the data editor's test helper
   (`crates/data-editor/tests/common/mod.rs`), which with `TEST_DATABASE_URL` unset would make and migrate a scratch schema in
   `newshaiya`. One public function of the game server's library reads it and applies the refusals below
-  (`game_server::server::start::test_database_url`, section 7.2); the harness and A7.0's own tests both use it. Refused:
+  (`game_server::server::start::test_database_url`, section 7.2); the harness and A7.0's own tests both use it. Host, port and
+  database are never taken from the URL's text: both URLs are parsed with `sqlx::postgres::PgConnectOptions::from_str` and compared by
+  `get_host`, `get_port`, `get_socket` and `get_database`, which is what sqlx will dial. (sqlx-postgres 0.9 lets the query parameters
+  `host`, `hostaddr`, `port` and `dbname` override the URL's, `options/parse.rs`, so `...@127.0.0.1:5434/shaiya?port=5433` reaches
+  5433; and it fills a missing host or port from `PGHOST`, `PGHOSTADDR`, `PGPORT`, or a socket directory, `options/mod.rs`.) Refused:
   - when `TEST_DATABASE_URL` is unset;
-  - when it names the same PostgreSQL server as `DATABASE_URL` (from the environment, or the `.env` dotenv finds; read only to compare),
-    **whatever the database name**: the same port on the same host, with the hosts resolved first (`localhost`, `127.0.0.1`, `::1` and
-    the box's own addresses are one host), a missing port read as 5432. On the dev box that refuses every database of the live
-    container (`newshaiya-postgres`, 127.0.0.1:5433), so a scratch schema and its migrations can never be made there; the test database
-    is 127.0.0.1:5434. When no `DATABASE_URL` is found, the run says so in its first line and only the other refusals apply;
-  - when it has no host, or a socket directory for one (which server it reaches cannot be told);
-  - when the database is `newshaiya`.
+  - when it carries a `host`, `hostaddr`, `port` or `dbname` query parameter (only `options`, for the `search_path`, and the TLS ones
+    are taken), or when `PGHOST`, `PGHOSTADDR` or `PGPORT` is set in the process's environment;
+  - when it parses to a socket (`get_socket` is some) or to no host: which server it reaches cannot be told;
+  - when its host is a container-bridge address (172.16.0.0/12): the live container `newshaiya-postgres` sits on the default docker
+    bridge, and its 172.17.x.x:5432 is reachable from the box while being neither 127.0.0.1:5433 nor one of the box's own addresses;
+  - when it reaches the same PostgreSQL server as `DATABASE_URL`, **whatever the database name**: the same port on the same host, with
+    the hosts resolved first (`localhost`, `127.0.0.1`, `::1` and the box's own addresses are one host). `DATABASE_URL` is read only to
+    compare, from the environment or from the repository's `.env` found with `dotenvy::dotenv_iter` (or `dotenvy::from_path_iter` on
+    the repository root's `.env`, which the harness finds from its own executable's path, not the working directory), never with
+    `dotenvy::dotenv()`, which would load the whole `.env` into the process (section 3.5's note);
+  - when its host and port are not on the allow-list, which is 127.0.0.1:5434 only (the dev box's test database) when nothing else is
+    configured; `BOT_TEST_SERVERS` (a `host:port` list, compared after the same parsing) replaces it, as A5's container does for its
+    own. So 127.0.0.1:5433 is refused also when no `DATABASE_URL` is found (dotenv's search covers only the working directory and its
+    parents), and the comparison with `DATABASE_URL` above is a second line, not the only one;
+  - when the database (`get_database`) is `newshaiya`;
+  - **the backstop, independent of addresses:** on the first connection to the test URL, before `CREATE SCHEMA`, when
+    `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'newshaiya')` is true, or the same for `DATABASE_URL`'s database name
+    when one is known: a server that holds the live database is never a test server, whatever address reached it. **The builder's first
+    step** (read only, before writing any code) is to confirm that the test cluster on 127.0.0.1:5434 has no `newshaiya` database
+    (`SELECT datname FROM pg_database` there); if it has one, the builder stops and asks the maintainer instead of weakening the check.
 - **The scratch schema.** Each run makes `bots_<8 hex>`, runs the migrations there with `search_path` set (as `TestDb::create` does,
   less its fallback), and drops it at the end unless `--keep-schema`. The scratch schema's `accounts` id sequence starts at a random
   offset above 1,000,000: the login server's `account_login` NOTIFY is database-wide, so a user id another run or test also has would
@@ -137,7 +155,8 @@ without `--long`'s parts. `bot scenario run` refuses to run from `target/release
   the harness binds at 127.0.0.1 port 0. Its four inputs come from A7.0's split of `Config::read` (section 7.1, part 0),
   `Config::load_from(&startup, file, true)` with `startup` =
   `Startup { bind: <the listener's address>, database_url: <the test URL with the scratch search_path>, server_id, config: Some(<scratch TOML>) }`
-  and `file` = `read_config_file(Some(<scratch TOML>))`, which returns `(Config, Vec<Resolved>, RuleSources, ScriptSources)` with the database layers read from the scratch URL exactly as
+  and `file` = `read_config_file(Some(<scratch TOML>))`, which returns
+  `(Config, Vec<Resolved>, RuleSources, ScriptSources)` with the database layers read from the scratch URL exactly as
   `Config::load` reads them from `DATABASE_URL` (the extensions' settings in `content.ext_settings`, the editor's values in
   `content.setting_values`, the extensions' and the editor's rules, the scripts' sources); the migrations it runs are a no-op on the
   migrated scratch schema. Never `Config::load()` or `Config::inspect()`, which read the environment (`Startup::from_env`, so
@@ -152,7 +171,9 @@ without `--long`'s parts. `bot scenario run` refuses to run from `target/release
   (`Resolved.layer`), and refuses with the layer that won otherwise, so a value someone set in the shared `content` cannot change a run
   unseen.
 - **The login server** in process as the swarm test starts it (`login_server::server::serve`), on 127.0.0.1 port 0, with the game
-  server's id a random 100 to 250 added to the scratch schema's `game_servers`.
+  server's id a random 100 to 250 added to the scratch schema's `game_servers`. Its `login_server::config::Config` is a struct literal as
+  `crates/bot/tests/swarm.rs` builds it (`bind: 127.0.0.1:0`, the pool given), **never `Config::from_env`**, which reads `DATABASE_URL`
+  and binds `LOGIN_BIND` or `0.0.0.0:30800` by default.
 - **The dial.** The login server's select answer gives an address and the bot adds port 30810 (`bot::login::GAME_PORT`): with the test
   server listed at 127.0.0.1 that is the live game server. So the harness owns every game connection: it always replaces the port with
   the current listener's (after every restart too), refuses to dial a refused port whatever the answer says, and refuses a setting or a
@@ -186,6 +207,14 @@ game's export), and `game-server config` reads `config/game.toml`. So each child
 
 `child_tools_get_a_clean_environment_and_no_dotenv` (section 7.3) proves it: a child started this way sees only the allowlist and the
 repository's `.env` values are absent; `a_stale_or_missing_child_binary_and_serve_are_refused` the rest.
+
+**The bot's own process.** `dotenvy::dotenv()` loads the whole repository `.env` into the process that calls it (`DATABASE_URL`,
+`EDITOR_EXPORT_FILE`, the rest); the bot's `main.rs` calls it in `connect`, `run_seed` and `run_swarm`, and the swarm tests'
+`test_pool` calls it. The scenario paths do not: `bot scenario` uses none of those three, the scenario tests reach the database only through
+`test_database_url` (no `test_pool`), and the comparison reads `.env` with `dotenv_iter` or `from_path_iter`, which hand back the lines
+without setting them. Nothing in process reads those variables anyway (the game server's `Config` comes from `load_from`, the login
+server's from a struct literal, section 3.3; children start with a cleared environment), and `the_scenario_process_has_no_dotenv_values`
+checks that `DATABASE_URL` and `EDITOR_EXPORT_FILE` are not in the environment of a scenario run unless the shell set them.
 
 ### 3.6 The fixtures
 
@@ -399,8 +428,14 @@ maintainer runs it (or names who may); a builder never does, and runs the merge 
   `"status": ""` would turn a ticked item (`- [x]`, "Passed (in the file)") unmarked. Besides writing no `status`, the page and
   `--report` treat a missing or empty `status` as "no person result" and fall back to the ticked state, so a bot record on the ticked B
   items (4.9, 6.3, 33.1, 33.5, 34.3, 35.1, 35.10, 35.12) leaves them passed.
-- While the page server runs, the merge goes through it (a new `POST /api/bot`, loopback only, under its lock), so a tick on the page at
-  the same moment is not lost; when it does not run, the merge writes the file with the server's own `save`.
+- The live page server runs on 30880 and serves `logs/live-test-results.json` (`tools/checklist_server.py`, `--bind` and `--results`;
+  no pid or lock file says which file a running server has). So the merge contacts a page server **only when its own `--results` is
+  the default `logs/live-test-results.json`**: then it goes through the server when one answers (a new `POST /api/bot`, loopback only,
+  under its lock, so a tick on the page at the same moment is not lost), and the POST carries the target path, which the server refuses
+  unless it is its own results file. With any other `--results` (a builder's merge, `tools/test_checklist_bot.py`) the merge never opens
+  a connection and writes that file itself with the server's own `save`; so does the default case when no server answers. The Python
+  tests assert that no connection is made for a temporary file (`socket.socket` patched to fail the test) and that the server (started
+  by the test on a free port with a temporary results file, never 30880) refuses a POST naming another path.
 - `PUT /api/results/<id>` (the page's tick) keeps the `bot` record it finds; today it replaces the whole entry.
 - `checklist_server.py --report` prints a bot line after the person's: `0. Bot-checked (2026-11-20, S1): ...`, the failed ones as
   `0. Bot FAILED (...)`, server halves as `64.2. Server half bot-checked (...)`, and a "conflicts" list where a person's Passed meets a
@@ -465,10 +500,10 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
      `Startup::from_env()` and `read_config_file` (the connection, the migrations when asked, the extensions' and the editor's settings,
      the rule layers, the script sources, the resolve, the rules' setting layers), and `read(migrate)` becomes `Startup::from_env()`,
      `read_config_file(startup.config.as_deref())` and `load_from`. `load` and `inspect` do what they did.
-   - **The start.** The start sequence of `crates/game-server/src/main.rs` (about 155 lines, from the "setting not at its default" lines
-     and `rules::resolve` after `Config::load` to the account notifications: the rules, the scripts' options, the extensions for other
-     server versions, `load_world`, obelisks, bosses, monster AI and Lua, quests, kill status, products, the game log to the database,
-     the scripts, `load_mob_id`, `load_closed_quests`, questions, `load_market`, the guilds, friends and saves, the eight supervised
+   - **The start.** The start sequence of `crates/game-server/src/main.rs` (about 160 lines, 70 to 230, from the "setting not at its
+     default" lines and `rules::resolve` after `Config::load` to the account notifications: the rules, the scripts' options, the
+     extensions for other server versions, `load_world`, obelisks, bosses, monster AI and Lua, quests, kill status, products, the
+     game log to the database, the scripts, `load_mob_id`, `load_closed_quests`, questions, `load_market`, the guilds, friends and saves, the eight supervised
      tasks and the stats line) and its private `account_notifications` move into a public function of `game_server::server` (a new
      `crates/game-server/src/server/start.rs`, declared in `crates/game-server/src/server.rs`) that takes the four values of
      `load_from`, a pool and a bound listener and returns a handle (the context, the listener's address, the tasks, a stop). `main.rs`
@@ -478,10 +513,16 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
      start-up log lines are the same, in the same order. Nothing else in the game server's behaviour changes.
    - **The stop.** The handle's stop ends `serve` (no longer accepting, as `main.rs`'s `select!` does by leaving it) and runs
      `main.rs`'s shutdown path as it is, moved into the library and called by both: `shut_down`, `flush_saves`,
-     `script::flush_script_values`, `flush_writers`, `save_mob_id`, `game_log.flush`, each with `SHUTDOWN_GRACE` and its warning. It then ends the supervised tasks and the account notifications: `supervise` returns the outer task's `JoinHandle`, and
-     aborting that leaves the inner task it spawned for each run going, so A7.0 makes the abort reach the inner task too (a guard
-     that aborts it when the outer task ends, or a stop signal the loop checks), and no task of a stopped start runs on (the monster id
-     saver of the first start would otherwise write the same server's counter beside the second's). It never calls
+     `script::flush_script_values`, `flush_writers`, `save_mob_id`, `game_log.flush`, each with `SHUTDOWN_GRACE` and its
+     warning. It then ends the supervised tasks and the account notifications: `supervise` returns the outer task's `JoinHandle`,
+     and aborting that leaves the inner task it spawned for each run going, so A7.0 makes the abort reach the inner task too (a guard
+     that aborts it when the outer task ends, or a stop signal the loop checks). It also ends the unsupervised writer tasks the start
+     spawns, each of which holds an `Arc<Context>` that owns its own queue's sender and so waits forever once idle: the guild writer
+     (`start_guilds`, `crates/game-server/src/server/tasks.rs`), the friends' writer (`start_friends`), the saves queue (`start_saves`),
+     the game log's `write_loop` (`GameLog::spawn`, `crates/game-server/src/game_log.rs`) and the scripts' tasks. After their flush the
+     stop closes each queue (drops or closes the sender it holds, so the loop's `recv` ends) or aborts the task, and keeps their handles
+     to wait for. Only then does "no task of a stopped start runs on" hold (the monster id saver of the first start would otherwise write
+     the same server's counter beside the second's, and the first context would never be freed). It never calls
      `std::process::exit(RESTART_STATUS)`: `main.rs` keeps that, after the stop, when `ctx.restart` is set.
    - The harness calls the same function with `Config::load_from` on the scratch URL and file (section 3.3).
 1. **A7.1, the harness and S1** (3.5 sessions, split as the builder needs): section 3, the capabilities of S1, the results file, the
@@ -494,7 +535,7 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 |---|---|
 | `crates/game-server/src/server/start.rs`, `crates/game-server/src/server.rs`, `crates/game-server/src/main.rs`, `crates/game-server/src/config.rs` (`load_from`), `crates/game-server/src/supervise.rs` (the abort that reaches the inner task) | A7.0 |
 | `crates/game-server/src/server/start.rs` (`test_database_url`) | the one reader of `TEST_DATABASE_URL` with the refusals of section 3.2, for the harness and for A7.0's tests |
-| `crates/game-server/tests/library_start.rs` | A7.0's tests, on `test_database_url` only (never `TestDb::create` of `tests/postgres.rs`, which falls back to `DATABASE_URL`) |
+| `crates/game-server/tests/library_start.rs` | A7.0's tests, on `test_database_url` only (never `TestDb::create` of `tests/postgres.rs`, which falls back to `DATABASE_URL`); every listener they bind is 127.0.0.1:0 |
 | `crates/bot/src/main.rs` | `scenario list` and `scenario run` |
 | `crates/bot/src/scenario/mod.rs` | extend it (today it declares `pvp_battle`): the registry of each scenario's name, items, run time, `--long` parts |
 | `crates/bot/src/scenario/harness.rs` | the guards, the scratch schema, the world check, the servers through A7.0, the dial, the restart, the log layer |
@@ -514,21 +555,28 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 
 - A7.0 (`crates/game-server/tests/library_start.rs`, through `test_database_url` only, so skipped without `TEST_DATABASE_URL` and refused
   on the live server: with the fallback of `TestDb::create`, the kick test would `pg_notify('account_login', ...)` on `newshaiya` and
-  the live server's listener would kick the live player of that user id, and a console notification would reach it the same way):
+  the live server's listener would kick the live player of that user id, and a console notification would reach it the same way). The
+  port guard of section 3.3 is the bot harness's, so these tests keep to it by hand: every listener they bind is `127.0.0.1:0`, never
+  `config.bind` from a default and never 30800, 30810, 30880 or 30890, and each `Startup` they make has a scratch `config`:
   `the_library_start_loads_what_main_loads_and_runs_its_tasks`, `load_from_reads_the_database_layers_as_load_does` (an extension's
   setting, an editor value, an extension rule, a file rule and a script source given in the scratch schema all reach the four values),
   `the_library_start_kicks_an_account_logged_in_again_through_its_notifications`,
   `reload_reads_the_scratch_file_never_config_game_toml` (a start with `Startup.config` a scratch file: `Config.config_path` names it,
   and a rule written into it afterwards is in force after the console's `reload`),
   `the_stop_ends_every_task_and_a_second_start_runs_alone` (no line or write of the first start's tasks after its stop),
-  `test_database_url_refuses_what_section_3_2_refuses`.
+  `test_database_url_refuses_what_section_3_2_refuses` (each refusal of section 3.2 on its own: unset; `?port=5433`, `?host=`,
+  `?hostaddr=` and `?dbname=` on an allowed URL; `PGHOST`, `PGHOSTADDR` or `PGPORT` set; a socket or no host; a 172.17.0.2:5432 host;
+  127.0.0.1:5433 with another database name and no `DATABASE_URL` found; the same server as `DATABASE_URL` with another name and
+  `localhost` against `127.0.0.1`; `newshaiya`; a server whose `pg_database` lists `newshaiya`, refused before any `CREATE SCHEMA`; and
+  127.0.0.1:5434 accepted).
 - `crates/bot` unit tests: `the_burst_gives_money_experience_bags_and_the_warehouse`, `purchases_pick_ups_and_moves_change_the_bags_and_the_money`,
   `monsters_enter_move_die_and_leave_the_view`, `ground_items_enter_and_leave_with_their_owner`, `a_path_goes_round_blocked_cells`,
   `the_login_status_is_a_value`.
-- Harness: `the_harness_refuses_database_url_newshaiya_and_the_game_ports` (the database guards: unset; the same host and port as
-  `DATABASE_URL` with another database name; `localhost` against `127.0.0.1` on that port; no host; `newshaiya`; and 127.0.0.1:5434
-  accepted beside a `DATABASE_URL` of 127.0.0.1:5433; a bind of 30800, 30810, 30880 or 30890, and a dial to any of them whatever the
-  select answer says), `the_dial_always_uses_the_listeners_port_also_after_a_restart`,
+- Harness: `the_harness_refuses_database_url_newshaiya_and_the_game_ports` (`bot scenario run` refuses each URL of
+  `test_database_url_refuses_what_section_3_2_refuses` with exit code 2 before any connection but the `pg_database` check, and accepts
+  127.0.0.1:5434 beside a `DATABASE_URL` of 127.0.0.1:5433; a bind of 30800, 30810, 30880 or 30890, and a dial to any of them whatever
+  the select answer says), `the_login_server_is_built_from_a_literal_on_127_0_0_1_0`, `the_scenario_process_has_no_dotenv_values`,
+  `the_dial_always_uses_the_listeners_port_also_after_a_restart`,
   `every_scenario_has_a_scratch_file_with_scripts_off_and_its_settings_in_the_file_layer` (and a setting the editor layer overrides is
   refused), `child_tools_get_a_clean_environment_and_no_dotenv`, `a_stale_or_missing_child_binary_and_serve_are_refused`,
   `a_scratch_schema_is_made_migrated_and_dropped`,
@@ -540,17 +588,19 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
   `a_duel_is_asked_staked_fought_and_ended`; one per later scenario, `--long` parts left out.
 - Python (`tools/test_checklist_bot.py`, temporary results files): `test_merge_writes_only_the_bot_key`,
   `test_a_bot_record_keeps_a_ticked_item_passed`, `test_a_moved_item_is_refused_by_its_quote`, `test_put_keeps_the_bot_record`,
-  `test_report_lists_bot_lines_conflicts_and_orphaned_bot_records`, `test_numbered_items_get_ids`,
+  `test_report_lists_bot_lines_conflicts_and_orphaned_bot_records`, `test_a_temporary_results_file_opens_no_connection`,
+  `test_the_server_refuses_a_bot_post_for_another_file`, `test_numbered_items_get_ids`,
   `test_every_section_and_sitting_13_leave_no_problem`.
 
 ### 7.4 Risks
 
 | risk | effect | answer |
 |---|---|---|
-| a scenario reaching the game the maintainer plays | the live game changed | the database guards (3.2, the live PostgreSQL refused by host and port whatever the database), the dial and the refused ports (3.3), the child tools' environment and no `serve` (3.5), each tested; `DATABASE_URL` never read but to compare; A7.0's tests through the same guard |
+| a scenario reaching the game the maintainer plays | the live game changed | the database guards (3.2: host and port as sqlx parses them, no overriding query parameter or `PG*` variable, no bridge address, the allow-list, the same server as `DATABASE_URL` refused whatever the database, and the `pg_database` backstop), the dial and the refused ports (3.3), the child tools' environment and no `serve` (3.5), each tested; `DATABASE_URL` never read but to compare; A7.0's tests through the same guard |
 | a test or a scenario reading `config/game.toml` | the live file's settings and rules in a test server | `Startup.config` always a scratch file, so `reload` reads it (3.3) |
 | a child tool reading the repository's `.env` | the data editor overwrites the live game's export (`EDITOR_EXPORT_FILE`), `game-server config` reads `config/game.toml` | cleared environment, a temporary working directory, the test build's binaries (3.5) |
-| the bot dialling 30810 after the login server's answer | a scenario plays on the live game server | the harness owns the dial and refuses 30800 and 30810 (3.3) |
+| the bot dialling 30810 after the login server's answer | a scenario plays on the live game server | the harness owns the dial and refuses the four live ports, 30800, 30810, 30880 and 30890 (3.3) |
+| a merge into the live results file | bot records written into `logs/live-test-results.json` by a builder's run or a test | the merge contacts a page server only for the default file, the server refuses another path, the tests patch `socket` (5.2) |
 | the shared `content`, `world`, `defs`, `edits` and the data editor's other schemas | a run changes the test database for every other run and test | read only outside S11; S11's writing items wait for decision 13 |
 | the scripts' stored values | every player kill and death writes `content.script_values` (shared, its `characters` reference not the scratch schema's), and the errors fail the log items | `scripts = false` in every scenario's file; the script items (60.6, 60.8, 60.9) wait for decision 13 |
 | a stale debug build of a child tool | a pass or a failure of old code | the build step named first; a child older than its sources refused (3.5) |
@@ -566,9 +616,16 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 
 ### 7.5 The reviewer's checklist
 
-1. `bot scenario run` refuses with `TEST_DATABASE_URL` unset, without a host, naming `newshaiya`, or naming the same host and port as
-   `DATABASE_URL` whatever its database (with `localhost` and `127.0.0.1` taken as one host); refuses a bind of, and a dial to, port
-   30800, 30810, 30880 or 30890; refuses to run from `target/release`; the tests show each, and show 127.0.0.1:5434 accepted.
+1. Host, port and database are compared as `PgConnectOptions::from_str` gives them (`get_host`, `get_port`, `get_socket`,
+   `get_database`), never from the URL's text. `bot scenario run` and `test_database_url` refuse: `TEST_DATABASE_URL` unset; a `host`,
+   `hostaddr`, `port` or `dbname` query parameter; `PGHOST`, `PGHOSTADDR` or `PGPORT` set; a socket or no host; a 172.16.0.0/12 host; a
+   host and port off the allow-list (127.0.0.1:5434 unless `BOT_TEST_SERVERS` is set); the same server as `DATABASE_URL` whatever its
+   database (with `localhost` and `127.0.0.1` taken as one host); `newshaiya`; and, on the first connection before `CREATE SCHEMA`, a
+   server whose `pg_database` holds `newshaiya` (or `DATABASE_URL`'s database). The builder's first, read-only step confirmed that the
+   test cluster on 5434 has no `newshaiya`. `DATABASE_URL` is read with `dotenv_iter` or `from_path_iter`, never `dotenv()`. The
+   harness refuses a bind of, and a dial to, port 30800, 30810, 30880 or 30890; A7.0's tests bind only 127.0.0.1:0; the login server is a
+   struct literal, never `from_env`; `bot scenario run` refuses to run from `target/release`; the tests show each, and show
+   127.0.0.1:5434 accepted.
 2. Nothing in the diff reads `DATABASE_URL` except to compare it; no code path falls back from `TEST_DATABASE_URL` to `DATABASE_URL`, and
    A7.0's tests reach the database only through `test_database_url` (no `TestDb::create` in them); no file under `config/` changes;
    `Config::load()` and `Config::inspect()` are not called by the harness, which uses `Config::load_from` with a scratch URL and a
@@ -586,7 +643,9 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 7. The results file has no URL with a password; the merge writes only the `bot` key; a ticked item with a bot record still shows
    Passed; a tick on the page keeps the `bot` record; `--report` shows bot lines, conflicts and orphaned bot records; the Python tests use
    temporary files; `logs/live-test-results.json` is not in the diff and was not merged into (the first merge is the maintainer's, after
-   decisions 3 and 4).
+   decisions 3 and 4); the merge opens a connection only when its `--results` is the default file, the POST names its target and the
+   server refuses another path, and `test_a_temporary_results_file_opens_no_connection` and
+   `test_the_server_refuses_a_bot_post_for_another_file` show both.
 8. "Bot-checked" is never shown or counted as "Passed".
 9. The page shows the 20 numbered items of sections 61 to 63 with ids, and `parse` reports no problem with the new "Every section" lines
    and sitting 13; no existing item's id changed (compare the ids before and after for sections 0 to 60 and 64 to 66).
@@ -642,6 +701,7 @@ stops where the decision blocks it (`docs/plans/1.0.0.md` section 2).
     (b) they run **alone under an advisory lock** on the test database (no other scenario or test at the same time) and undo or restore
     everything they changed (the change sets undone, the extensions' flags and rows put back, the script values and globals deleted),
     with a check at the end that those schemas equal a snapshot taken at the start; (b) leaves the `characters` reference of
-    `content.script_values` tied to another schema's table, so its script items could still fail on it. Recommendation: (a): it cannot leave the shared database changed when a run fails half way, and the scripts' writes
-    meet their own `characters`, at the cost of a copy (a few minutes) per run. Until decided, S11 builds only its items that need
-    neither, and every scenario runs with `scripts = false`.
+    `content.script_values` tied to another schema's table, so its script items could still fail on it. Recommendation: (a): it cannot
+    leave the shared database changed when a run fails half way, and the scripts' writes meet their own `characters`, at the cost of a
+    copy (a few minutes) per run. Until decided, S11 builds only its items that need neither, and every scenario runs with
+    `scripts = false`.
