@@ -48,12 +48,13 @@ for an old name, its `RENAMED` row. Each reader of a name, as the code is today:
   with the file and line; both names in one file stay an error;
 - the extensions' `[settings]` and the editor's `content.setting_values`: `resolve` finds the slot by name (`config.rs:707-709`); it maps
   an old name through `lookup` first and adds a warning naming the layer (`extension kill-boost`, `data editor (change set 12)`);
-- the stray `GAME_` check (`Startup::from_vars`, `config.rs:550-566`) calls `setting()` on the name after `GAME_`; it uses `lookup`, so
-  `GAME_STATS_EVERY=10` prints the line `stats_secs = "10"  # was GAME_STATS_EVERY`;
+- the stray `GAME_` check (`Startup::from_vars`, `config.rs:550-570`) calls `setting()` on the name after `GAME_` (line 558); it uses
+  `lookup`, so `GAME_STATS_EVERY=10` prints the line `stats_secs = "10"` padded to 40 columns (`{line:<40}`, line 561), then `# was
+  GAME_STATS_EVERY`;
 - how the warnings leave: `config.rs` has no warnings today, and `Config::load` and `Config::inspect` (lines 797, 803) return a
   `Vec<String>` of them with what they return now. The server's start logs each with `tracing::warn!`; `game-server config` prints each
   to standard error as `warning: …`, beside the options' warnings it already prints (`main.rs:40-42`);
-- the data editor: `settings::key` (`data-editor/src/settings.rs:38-47`) calls `game_server::config::setting`, through
+- the data editor: `settings::key` (`data-editor/src/settings.rs:38-51`) calls `game_server::config::setting`, through
   `Target::key_text` (`registry.rs:606-614`), from the two paths that put a line in the draft (`store.rs:645`, `draft_add`;
   `api.rs:497`, `draft_put`). That is where the write is refused: `key` keeps `setting` and, for an old name, answers `"stats_every" was
   renamed to "stats_secs"`. Rows already in `edits.fields` keep their key; whatever reads them (show, history, undo, export, apply) must
@@ -124,7 +125,7 @@ renamed or removed.
 | `script_memory_mb` | `16` | 381 | `server/script.rs:213` | 0.3.0 |
 
 (Most of these names were `GAME_<NAME>` environment variables in 0.1.0 and 0.2.0; `scripts` and `script_memory_mb` first appear in 0.3.0.
-0.3.0 moved them to the file and refuses the old variables with the lines to paste, `config.rs:548-570`.)
+0.3.0 moved them to the file and refuses the old variables with the lines to paste, `config.rs:550-570`.)
 
 The settings' neighbours, frozen with them: the four layers and their order (`config.rs:701-735`; built-in, enabled extensions'
 `[settings]`, the file, the data editor's `setting` target); the `[rules.<name>]` and `[ext.<extension>]` tables of the file
@@ -262,8 +263,8 @@ column name so that they survive a re-import (section 4.7). See D10 and D19.
 
 ### 4.1 `extension.toml` (format 1)
 
-Parsed by `data-editor/src/ext/manifest.rs` (`FORMAT = 1` at line 11; a higher format is refused with "needs a newer data-editor", line
-138); unknown keys are refused at every level (`only_keys`, line 101).
+Parsed by `data-editor/src/ext/manifest.rs` (`FORMAT = 1` at line 11; a higher format is refused with "needs a newer data-editor", lines
+138-139); unknown keys are refused at every level (`only_keys`, line 101).
 
 | part | keys | where | first released |
 |---|---|---|---|
@@ -353,7 +354,7 @@ Every edit an operator makes lives in `edits.fields` (`target`, `key`, `field`, 
 `edits.log`. `data-editor apply` writes them back into `defs` and `world` after every import, by target, key and field; the export file
 (`data-editor/src/export.rs`, format `shaiya-afterglow-edits` version 1, lines 16-19) is `to_jsonb` of those rows. So the vocabulary below
 is data an operator keeps across upgrades: a target, key format or field that disappears orphans the operator's edits. The registry is
-`data-editor/src/registry.rs:373-545` (`TARGETS`), the fields at lines 194-335.
+`data-editor/src/registry.rs:373-551` (`TARGETS`), the fields at lines 194-335.
 
 | target | table | key (as written) | fields |
 |---|---|---|---|
@@ -432,7 +433,7 @@ console words.
 | C2 | `log` | the most generic key in the file: `log = false` reads as "no logging", but it turns off the game log only (`config.rs:261`; the field is already `game_log`) | **MAINTAINER DECISION D4.** Rename to `game_log`, `log` read with the warning (section 1.1); keep `chat_log` and `log_days` (the latter covers both logs) |
 | C3 | `market_maps` | about the **personal shop** (it makes `deny personal_shop`, `rules/resolve.rs:121`), while "market" is the auction house everywhere else (`0025_market.sql`, `market_pass`) | **MAINTAINER DECISION D5.** Rename to `personal_shop_maps`, `market_maps` read with the warning; the rule it makes becomes `setting.personal_shop_maps`. The box's own `config/game.toml` sets `market_maps`: A2 does not edit that file (it is the maintainer's); renaming the line there is on the maintainer's list (section 9.1), and until then the server starts with the warning |
 | C4 | `LOGIN_FAILURE_LIMIT`, `LOGIN_FAILURE_WINDOW_SECS`, `LOGIN_LOCKOUT_SECS` | the per-address trio does not follow the pair and account trios (`LOGIN_PAIR_FAILURES`, `…_WINDOW_SECS`, `…_LOCKOUT_SECS`) | **MAINTAINER DECISION D6.** Keep: rarely set, clear in the docs' grouped row, and a rename would carry two names through 1.x |
-| C5 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` | old names from before 0.2.0, read **silently** (`create_account.rs:21`, `tools/dbconn.py:83`, `tools/dbconn.sh`), unlike the freeze's "with a warning" | **MAINTAINER DECISION D7.** Remove at 1.0 with a "Removed" changelog line (renamed in 0.2.0); keep reading the old export format name `newshaiya-edits` (`data-editor/src/export.rs:18`), which is data, not a setting |
+| C5 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` | old names from before 0.2.0, read **silently** (`create_account.rs:21`, `tools/dbconn.py:83`, `tools/dbconn.sh`), unlike the freeze's "with a warning" | **MAINTAINER DECISION D7.** Remove at 1.0 with a "Removed" changelog line (renamed in 0.2.0); keep reading the old export format name `newshaiya-edits` (`data-editor/src/export.rs:18`), which is data, not a setting. If D7 is declined, both old names need a line, or `stability_every_environment_variable_is_listed` fails on the `env::var("NEWSHAIYA_PASSWORD")` of `create_account.rs:21`: `create_account` has no C9 table, so each goes in `environment-hand.txt` as a rename row (`create_account NEWSHAIYA_PASSWORD -> SHAIYA_PASSWORD`, `dbconn NEWSHAIYA_PSQL -> SHAIYA_PSQL`), carried into `renamed.txt`, and gets the warning of section 1.1 |
 | C6 | `kill_boost_skills` | a shorthand that the Kill Boost Stones 1.1.0 no longer use (they carry abilities), kept "for a skill an extension does not own" | **MAINTAINER DECISION D8.** Keep, frozen: cheap, documented, tested |
 | C7 | `ranking_times` | called "a test override" in its own documentation (`config.rs:325`, `settings.md`) | Part of **D8.** Keep, frozen; reword its doc line as an operator's override (the battle's times), which it is |
 | C8 | unknown `LOGIN_…`/`EDITOR_…` variables | ignored silently, while a stray `GAME_` stops the game server | **MAINTAINER DECISION D17.** A warning at start naming the variable (not a stop: a variable of another program may share the prefix) |
@@ -505,12 +506,18 @@ only for one of these, and refuses any other change to a frozen object (it names
 or is not provably a widening, which the freeze rules out for 1.x. The test accepts the chain: the object's live definition equals its last
 line, and each step from one line to the next is a widening of the list.
 
-**The `since` of today's lines** is found from the tags, once, when A2 first writes the files: for each line, the first of `v0.1.0`,
-`v0.2.0`, `v0.3.0` at which `git grep -w <name> <tag> -- <the file that defines it>` finds the name (a setting in
-`crates/game-server/src/config.rs`; a variable in the file that reads it or in `compose.yaml`; a migration's file with `git ls-tree <tag>
-db/migrations`, and a schema line by its migration; a target or field in `data-editor/src/registry.rs`; a command word in its usage
-text); none, this release. Sections 2.1, 3, 4.1 and 4.3 to 4.4 give the release for what they list, and serve as a cross-check;
-sections 2.2, 4.7 and 4.9 do not. Every later write gives a new line this release.
+**The `since` of today's lines** is set once, when A2 first writes the files. **Where sections 2.1, 3 and 4.1 to 4.4 give a release, that
+release decides** (every file setting 0.3.0 except `stats_every`; each migration's first release; each manifest key, rule type, point and
+effect, and each rows entry kind, with its 0.3.0 or 0.4.0). For the rest (sections 2.2, 4.5 to 4.7 and 4.9) it is the first of `v0.1.0`,
+`v0.2.0`, `v0.3.0` at which the name appears **as a quoted literal** in the file that defines it, `git grep -F '"<name>"' <tag> -- <file>`,
+never a whole-word search (`git grep -w` matches comments, struct fields and other identifiers: `pub check_ip: bool` of the `GAME_` era is
+in v0.1.0's `config.rs:16`, and v0.3.0's `manifest.rs` names `server` in comments). The file: a variable's reader, or `${<name>` in
+`compose.yaml`; a target's `name: "<target>"` or a field's literal in `data-editor/src/registry.rs`, and a field's line is never older than
+its target's (the `setting` target is 0.3.0, so its `value` is too); a command's word or argument only **inside its usage text** at the tag
+(`git show <tag>:<file>`, the text taken as the commands test takes it), not the whole file; a schema line by its migration (`git ls-tree
+<tag> db/migrations`). Not found: this release. The write mode's first run computes the grep for every line; where its answer differs from
+what the sections above give, A2 writes the section's release on that line and lists each such line in its commit message (the only typed
+`since`s; 7.4 checks them). Every later write gives a new line this release.
 
 **The box's own database already holds 0036.** The live game runs `main`'s binaries (built 2026-11-12 and 2026-11-15, after 0036 landed
 in `60b5457` on 2026-11-07), each of which migrates at start, so `newshaiya` has 0036 applied with its checksum. 0036 is "not frozen" by
@@ -532,7 +539,7 @@ the rule above, but editing it would stop the live game at its next restart; in 
 | `stability_rules_and_effects_match_the_snapshot` | `game-server`, `tests/stability.rs` | rule types, points, deny points, scope and type keys; effect and ability types with their parameters and **defaults**; against `extension-api.txt` |
 | `stability_lua_api_matches_the_snapshot` | same | a dry-run Lua state (as `ext check` makes) lists the keys of `game` and of the handle's methods, the event and point names and the sandbox's globals; `API_VERSION`; against `extension-api.txt` |
 | `stability_manifest_and_rows_match_the_snapshot` | `data-editor`, `tests/stability.rs` | the manifest's keys at each level, option types and spec keys, the rows files' entry kinds and keys, the extendable tables and their locked columns, `FORMAT`, against `extension-api.txt`; the edit targets, their tables, key names and fields (`registry.rs` `TARGETS`), the export file's format and version, against `edits.txt` |
-| `stability_commands_match_the_snapshot` | `game-server`, `tests/stability.rs` | **read as source text**, since the `USAGE` constants are private constants of binaries in other crates (and `data-editor` depends on `game-server`, not the reverse): the test `include_str!`s each file and takes the string literal after `const USAGE: &str =` up to its closing `";` (`data-editor/src/main.rs:11-47`, a literal over many lines without escapes; `servers.rs:21`, `mall.rs:16-17`, `login-server/src/bin/console.rs:20`; A2 turns the inline usages of `create_account.rs:18` and `game-server/src/main.rs:62` into such constants); the console's `TABLE` (`console.rs:59-150`, made `pub`: the 20 words and each one's `usage`, which carries the frozen arguments: `kick user\|userid\|char\|charid`, `shop on\|off\|silent`, `killcount on\|off`, `quit cancel`, `exp off`, …; `parse` already answers wrong arguments from it); the usage lines of `tools/setup.sh`, the three run scripts and `tools/fetch-release.sh` (the line with `usage:` in each), of `tools/patch_client_ip.py` (its `usage:` line 4 and the indented line 5 after it), and `tools/restore_backups.sh` as a name only (it takes no arguments; the test checks the file is there and `tools/setup.sh` still copies it by that name); all against `commands.txt`: no frozen word or argument removed |
+| `stability_commands_match_the_snapshot` | `game-server`, `tests/stability.rs` | **read as source text**, since the `USAGE` constants are private constants of binaries in other crates (and `data-editor` depends on `game-server`, not the reverse): the test `include_str!`s each file and takes the string literal after `const USAGE: &str =`, with any whitespace or line break before the opening quote (`mall.rs` has the `=` on line 16 and the literal on line 17), up to its closing `";` (`data-editor/src/main.rs:11-47`, a literal over many lines without escapes; `servers.rs:21`, `mall.rs:16-17`, `login-server/src/bin/console.rs:20`; A2 turns the inline usages of `create_account.rs:18` and `game-server/src/main.rs:62` into such constants); the console's `TABLE` (`console.rs:59-150`, made `pub`: the 20 words and each one's `usage`, which carries the frozen arguments: `kick user\|userid\|char\|charid`, `shop on\|off\|silent`, `killcount on\|off`, `quit cancel`, `exp off`, …; `parse` already answers wrong arguments from it); the usage lines of `tools/setup.sh`, the three run scripts and `tools/fetch-release.sh` (the line with `usage:` in each), of `tools/patch_client_ip.py` (its `usage:` line 4 and the indented line 5 after it), and `tools/restore_backups.sh` as a name only (it takes no arguments; the test checks the file is there and `tools/setup.sh` still copies it by that name); all against `commands.txt`: no frozen word or argument removed |
 | `stability_new_entries_are_in_the_changelog` | `game-server`, `tests/stability.rs` | every snapshot line of this release is covered (below) in the section of `CHANGELOG.md` for this release: the heading `## <version>` followed by ` (unreleased)`, a date such as ` (2026-11-06)`, or nothing (`0.1.0`'s heading has neither), whose version equals `version::running()` (`0.4.0` for `0.4.0-dev`), so the test still passes on A4's release commit that gives the heading its date. When there are lines of this release and no such section, it fails with "add a `## <version> (unreleased)` section"; every `renamed.txt` line of this release is in a paragraph that starts **Renamed** (the changelog has no `###` headings, only bold leads such as **The stats line**) naming the old and the new name in backticks |
 
 **What covers what** (for the changelog test). A name covers a line when it appears inside a backticked span of the section as a whole
@@ -563,11 +570,14 @@ A2 lands before A4, so its cleanups ship in 0.4.0.
 
 - [ ] `git diff --stat` touches no file of `db/migrations/` (0036 included: the box's database already holds it, 7.1) and no
       `config/game.toml`.
-- [ ] Every line of `tests/stability/*.txt` except `environment-hand.txt` was produced by `STABILITY_WRITE=1`, not typed; spot-check
-      five against the code. `environment-hand.txt` checked line by line against section 2.2 and the code that reads each variable.
-- [ ] The `since` of five lines, from different files (one of `environment.txt`, `edits.txt` and `commands.txt` among them), checked
-      the way 7.1 finds it: `git grep -w <name> v0.1.0 -- <file>`, then `v0.2.0`, `v0.3.0`; and where sections 2.1, 3, 4.1, 4.3 or 4.4
-      give a release, the line agrees.
+- [ ] Every line of `tests/stability/*.txt` except `environment-hand.txt` was produced by `STABILITY_WRITE=1`, not typed (the `since`s
+      the commit message lists as set from this page excepted); spot-check five against the code. `environment-hand.txt` checked line
+      by line against section 2.2 and the code that reads each variable.
+- [ ] Every line whose release sections 2.1, 3 or 4.1 to 4.4 give carries that release (in particular `stats_every`, the manifest
+      keys `server` and `monsters`, `[[monster_look]]`, the rule points `capture` and `pet`, the effects `capture` and `pet_egg` say
+      `0.4.0`, and the file settings `0.3.0`). The `since` of five other lines, from different files (one of `environment.txt`,
+      `edits.txt` and `commands.txt` among them), checked the way 7.1 finds it: `git grep -F '"<name>"' v0.1.0 -- <file>`, then `v0.2.0`,
+      `v0.3.0`, a command inside its usage text only.
 - [ ] `schema.txt` has the one widened line of 7.1 (`ext_ranges_kind_check`, 0036) and its frozen 0031 line.
 - [ ] Each accepted rename: the old name works in all four layers and as `GAME_<OLD>`, with a warning naming the place; the data editor
       refuses to write the old name; `game-server config` prints the new one; the changelog's **Renamed** paragraph names both.
@@ -612,30 +622,35 @@ ports 30800, 30810 and 30890 are taken by the live servers. Hence:
   (lines 39-45); `dbconn.py` loads `ROOT/.env` for every variable not set (lines 27-45), so the live `PG_CONTAINER` makes its `auto` mode
   run `psql` inside the live container, whatever `env -i` cleared.
 - **Never `docker exec` into the live or the test database's container.** No pg tool is installed on the host (`pg_dump`, `psql`,
-  `pg_restore` are not on the PATH), and the obvious substitute, the one `docs/server/deploy.md:66` teaches (`docker exec <pg container>
-  pg_dump`), would on this box use `PG_CONTAINER` of the live `.env`, which is `newshaiya-postgres`, the live database.
+  `pg_restore` are not on the PATH), and the obvious substitute is the pattern `docs/server/deploy.md:66` teaches, `docker exec
+  shaiya-afterglow-postgres pg_dump …`: that container does not exist on this box, and the one an operator would put in its place is
+  `PG_CONTAINER` of the live `.env`, `newshaiya-postgres`, the live database.
   The test database (`127.0.0.1:5434`) is another container, `shaiya-afterglow-ext1`. Every PostgreSQL client command of the drill runs in
   a throwaway `postgres:16` container (the image is on the box, and both servers are PostgreSQL 16): against the test database by its URL
   with `docker run --rm --network host postgres:16 …` (a container on the drill network cannot reach the host's `127.0.0.1:5434`), and
   against `drill-db` with `docker exec -i drill-db …`. The drill script refuses any command naming `$PG_CONTAINER` or
   `newshaiya-postgres`.
-- **Its own network.** The drill runs in a docker network of its own, created with `docker network create --internal afterglow-drill`, with
-  **no published ports**. `--internal` gives it no route out: the live servers bind `0.0.0.0`, so a container on an ordinary bridge network
-  could reach them through the bridge's gateway; the drill needs no internet (downloads and image builds happen on the host, before). On it:
+- **Its own network.** The drill runs in a docker network of its own, created with
+  `docker network create --internal -o com.docker.network.bridge.gateway_mode_ipv4=isolated afterglow-drill`, with **no published
+  ports**. `--internal` alone is not enough: it takes away the route out, but on a default bridge (Docker 29.9.1 on this box) the host
+  still holds the gateway address, traffic to it is the host's own input, and the live login and game servers bind `0.0.0.0:30800` and
+  `0.0.0.0:30810`, so `drill-run` could reach them at the gateway. `gateway_mode_ipv4=isolated` gives the bridge no address on the host.
+  If the box's Docker refuses the option, the drill **stops and reports**; it does not fall back to a network without it. The drill
+  needs no internet (downloads and image builds happen on the host, before). On it:
   a throwaway `postgres:16` container (`drill-db`, database `drill`, user `postgres`) and one Debian container (`drill-run`, the same Debian
   release as the host, so that binaries built on the host run) that holds the binaries and runs the servers and the bot. Inside it the
   servers use **30800 and 30810**, because the client and the bot always connect to the game server on 30810 (`bot/src/login.rs:15`,
   `GAME_PORT`; the login server sends an address only, `login-server/src/backend.rs:15`): a drill game server on another port would be
   unreachable, and a bot on the host would reach the live one. A5 needs such an image anyway; A3 may build the first version of it.
 - **The drill folder** is outside the checkout, because `dotenvy` looks for `.env` in the working folder and its parents, and the servers
-  read `config/game.toml` from the working folder; and on disk, not in `/tmp`, which on this box is a 3.8 GB tmpfs (memory) while the
-  folder holds a release build (the checkout's `target/release` is 1.9 GB) next to the live game on a 7.6 GB box. The folder is
-  `/media/drive0/afterglow-drill-<pid>/` (ext4, 1.2 TB free; checked 2026-11-16: no `.env` in `/media/drive0`, `/media` or `/` for
-  `dotenvy` to find). It holds the two sets of binaries, the drill's own `.env` (only `DATABASE_URL=postgres://…@drill-db/…`) and its own
-  `config/game.toml`, and is mounted into `drill-run`. Every command inside runs with a clean environment (`env -i PATH=… HOME=…
-  DATABASE_URL=… SHAIYA_PASSWORD=…`: `bot seed` requires `SHAIYA_PASSWORD`, `bot/src/main.rs:26`, and `create_account` reads it or
-  standard input; the live `.env` also sets `EDITOR_EXPORT_FILE`, which would make the drill's data editor write the operator's export
-  file).
+  read `config/game.toml` from the working folder; and on disk, not in `/tmp`, which on this box is a 3.8 GB tmpfs (memory) while the folder
+  holds a release build (the checkout's `target/release` is 1.9 GB) next to the live game on a 7.6 GB box. The folder is
+  `/media/drive0/afterglow-drill-<pid>/` (ext4, 1.2 TB free; checked 2026-11-16: no `.env` in `/media/drive0`, `/media` or `/` for `dotenvy`
+  to find). It holds the two sets of binaries, the drill's own `.env` (only `DATABASE_URL=postgres://…@drill-db/…`) and its own
+  `config/game.toml`, and is mounted into `drill-run`, which runs as the box's user (`--user "$(id -u):$(id -g)"`, step 7). Every command
+  inside runs with a clean environment (`env -i PATH=… HOME=… DATABASE_URL=… SHAIYA_PASSWORD=…`: `bot seed` requires `SHAIYA_PASSWORD`,
+  `bot/src/main.rs:26`, and `create_account` reads it or standard input; the live `.env` also sets `EDITOR_EXPORT_FILE`, which would make
+  the drill's data editor write the operator's export file).
 - **The 0.3.0 binaries**: download `shaiya-afterglow-v0.3.0-linux-x86_64.tar.gz` and its `.sha256` by hand with `curl` from
   `https://github.com/byyako/shaiya-afterglow/releases/download/v0.3.0/` into the drill folder, `sha256sum -c`, untar there. (Or run a
   copy of `fetch-release.sh` placed under `<drill>/tools/`, so that its root is the drill folder.)
@@ -646,9 +661,13 @@ ports 30800, 30810 and 30890 are taken by the live servers. Hence:
 - **The guard.** The drill script starts by checking, and refuses to go on otherwise: its working folder is the drill folder, outside
   the checkout, and not on a tmpfs (`findmnt -n -o FSTYPE --target <drill>` is not `tmpfs`); `DATABASE_URL`'s host is `drill-db`;
   `PG_CONTAINER` and `GAME_CONFIG` are unset or point inside the drill; `TEST_DATABASE_URL` (read from the checkout's `.env` by that one
-  line, `grep '^TEST_DATABASE_URL='`) has host `127.0.0.1` and port **5434**; the network `afterglow-drill` is `--internal`
-  (`docker network inspect -f '{{.Internal}}'` is `true`); `docker ps` shows the drill's containers on the drill network with no published
-  ports. It prints these before step 1.
+  line, `grep '^TEST_DATABASE_URL='`) has host `127.0.0.1` and port **5434**; the network `afterglow-drill` is internal
+  (`docker network inspect -f '{{.Internal}}'` is `true`) and isolated (`docker network inspect -f
+  '{{index .Options "com.docker.network.bridge.gateway_mode_ipv4"}}'` is `isolated`); `docker ps` shows the drill's containers on the
+  drill network with no published ports. It prints these before step 1. **The probe**, before any drill server starts: from `drill-run`,
+  a TCP connect to the network's gateway (`docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' afterglow-drill`) on 30800
+  and on 30810 must **fail** (for example `timeout 3 bash -c '</dev/tcp/<gateway>/30800'` exits non-zero); if either connects, the drill
+  stops, since it would be talking to the live servers.
 
 ### 8.2 The steps
 
@@ -671,15 +690,16 @@ ports 30800, 30810 and 30890 are taken by the live servers. Hence:
    dump lacks it; 0031 makes `content.imports`); then the imports' rows (`docker exec -i drill-db pg_restore -U postgres -d drill
    --data-only < <drill>/imports.dump`).
 2. **Fill it as an operator of 0.3.0 would**, inside `drill-run`: v0.3.0's `servers add 1 drill 127.0.0.1`, `create_account` (one GM
-   account); v0.3.0's login and game servers started on 30800 and 30810; this build's `bot seed --count 2` (it writes accounts, factions, characters with their
-   starting items, skills and quick slots straight into the database: tables unchanged since 0.3.0, 0036 only adds `character_pets`), and
-   `bot probe 127.0.0.1:30800 <user> <password> 1 create <name>` for one more character through the servers (a client: the protocol is the
-   same); then, with the servers stopped, SQL on the drill URL gives the characters an item in the bags, an item and gold in the
-   warehouse, a friend, a quest row and a guild. The bot cannot pick up items or use the warehouse yet (those are A7's scenarios). Then
-   v0.3.0's `data-editor ext install` of `kill-boost` and of the scripted `welcome` from the v0.3.0 tarball's `extensions/`, one edit (a
-   drop chance, `draft add set mob_drop 2/1 droprate …`, `apply-draft`), one setting override (`market_maps`), one rule value, one script
-   value (`content.script_values` by SQL); a drill `config/game.toml` with three settings (one of them `log`, if D4 is taken), one
-   `[rules.*]` and one `[ext.welcome]` table. Start and stop the game server once more so that it has read everything.
+   account); v0.3.0's login and game servers started on 30800 and 30810; this build's `bot seed --count 2` (it writes accounts, factions,
+   characters with their starting items, skills and quick slots straight into the database: tables unchanged since 0.3.0, 0036 only adds
+   `character_pets`), and `bot probe 127.0.0.1:30800 <user> <password> 1 create <name>` for one more character through the servers (a
+   client: the protocol is the same); then, with the servers stopped, SQL on the drill URL gives the characters an item in the bags, an item
+   and gold in the warehouse, a friend, a quest row and a guild. The bot cannot pick up items or use the warehouse yet (those are A7's
+   scenarios). Then v0.3.0's `data-editor ext install` of `kill-boost` and of the scripted `welcome` from the v0.3.0 tarball's
+   `extensions/`, one edit (a drop chance, `draft add set mob_drop 2/1 droprate …`, `apply-draft -m "drill edit"`: the message is required,
+   `data-editor/src/main.rs:139`), one setting override (`market_maps`), one rule value, one script value (`content.script_values` by SQL);
+   a drill `config/game.toml` with three settings (one of them `log`, if D4 is taken), one `[rules.*]` and one `[ext.welcome]` table. Start
+   and stop the game server once more so that it has read everything.
 3. **Back up.** `docker exec drill-db pg_dump -U postgres -Fc drill > <drill>/before.dump` (the downgrade's restore point) and a row count
    and `md5` per table (`data-editor content hashes`, plus the `public` tables).
 4. **Upgrade.** This build's `data-editor content status` (migrates to the last migration), then `game-server config` (resolves the 0.3.0
@@ -694,7 +714,9 @@ ports 30800, 30810 and 30890 are taken by the live servers. Hence:
    migrations it does not have, its default); record the message. Restore step 3's dump into a second drill database (`docker exec drill-db
    createdb -U postgres drill_restore`, then `docker exec -i drill-db pg_restore -U postgres -d drill_restore < <drill>/before.dump`) and
    start v0.3.0's game server on it: it works. That is the downgrade: restore the backup taken before the upgrade.
-7. **Clean up.** Stop the drill's servers, remove both containers and the network, delete the drill folder.
+7. **Clean up.** Stop the drill's servers, remove both containers and the network, delete the drill folder. `drill-run` runs as the
+   box's user (`docker run --user "$(id -u):$(id -g)" …`), so everything it writes in the mounted drill folder is that user's and the
+   folder deletes without `sudo`; `drill-db` keeps its data in its own container storage, not in the folder.
 
 **The setup's upgrade step.** The plan's row for A3 says "the migrations and the setup's upgrade step". From 0.3.0 nothing that
 `tools/setup.sh` does is needed: it imports nothing new (the imports are recorded and skipped), installs no extension unless told, and
