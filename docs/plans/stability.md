@@ -8,7 +8,9 @@ setting keeps its old name, with a warning, for a deprecation period.
 This page lists what exists today, read from the code (where the docs disagree, the code is right and the doc is listed in section 6),
 proposes what is frozen as it is, what is cleaned up once before the freeze, and what stays free; then it specifies the freeze checks
 (piece A2) and the upgrade drill (piece A3). Every choice that is the maintainer's is marked **MAINTAINER DECISION** with a recommendation
-and collected in section 9. Line numbers are of `main` at `9a527bb`.
+and collected in section 9. Line numbers are of `main` at `9a527bb`. The tables and what each migration does are listed here; the
+per-table column list is deferred to A2's schema snapshot (`tests/stability/schema.txt`, section 7.1), generated from a migrated database
+rather than typed.
 
 ## 1. What "frozen" means (the contract proposed)
 
@@ -19,7 +21,9 @@ and collected in section 9. Line numbers are of `main` at `9a527bb`.
 | a released migration | its file byte for byte (sqlx stores a checksum of each applied file and refuses to start on a mismatch, so a comment edit already breaks every database) | new migrations, numbered after the last |
 | the schema the migrations build (`public`, `content`, `edits`) | additive only: no table or column of a released migration is dropped, renamed or narrowed (D9) | new tables, new columns with a default or nullable, new indexes, widened checks |
 | the extension API | `extension.toml` format 1, `rows.toml`, the rule types, points and keys, the item effects and skill abilities with their parameters and defaults, Lua API 1 (`game.*`, the player handle, the events and points, the sandbox's libraries) | additions (a new effect, rule type, key, function, optional argument); a breaking change only as format 2 or API 2, with the old one still served |
-| not frozen | game behaviour (fixes, the original's behaviour recreated), packets and the protocol's internals, log lines and the `stats` line's fields, player-visible default texts, sandbox limits upward (D13), developer tools (`tools/` other than the setup, the bot, the test variables) | anything, with a changelog line where an operator would notice |
+| operator commands | the commands of section 4.9 (names and arguments; D15) | new commands and options; the output text |
+| save formats in the database | every row a 1.0 server wrote stays readable by 1.x (section 4.8; D21) | new fields, new formats beside the old |
+| not frozen | game behaviour (fixes, the original's behaviour recreated), packets and the protocol's internals, log lines and the `stats` line's fields, player-visible default texts, sandbox limits upward (D13), the data editor's HTTP API, and the project's own development aids: the test variables, the `bot` (its command line and its use of `SHAIYA_PASSWORD`), and the tools of `tools/` that section 4.9 does not list (the importers, `sdata/`, `balance/`, the checklist server and the other developer tools, with their variables) | anything, with a changelog line where an operator would notice |
 
 ### 1.1 Renames and the deprecation period
 
@@ -43,7 +47,8 @@ is meant to rule out.
 
 ### 2.1 The game server's file settings (44)
 
-The registry is `config::SETTINGS` (`crates/game-server/src/config.rs:156-387`); any other key is refused (`read_file`, line 691), every
+The registry is `config::SETTINGS` (`crates/game-server/src/config.rs:156-387`); any other key is refused (`read_file`, line 631; the
+refusal at line 691), every
 value goes through the setting's parser (`check_setting`, line 414), and `Config::from_values` (lines 739-792) turns them into the fields
 the server uses. All 44 are used outside `config.rs` (column "used at"); none is dead. All 44 are in the table of
 `docs/server/settings.md` with the same default. Since v0.3.0 (the first release with the file) one was added, `stats_every`; nothing was
@@ -96,8 +101,8 @@ renamed or removed.
 | `scripts` | `true` | 379 | `main.rs:190` | 0.3.0 |
 | `script_memory_mb` | `16` | 381 | `server/script.rs:213` | 0.3.0 |
 
-(The same names were `GAME_<NAME>` environment variables in 0.1.0 and 0.2.0; 0.3.0 moved them to the file and refuses the old variables
-with the lines to paste, `config.rs:548-570`.)
+(Most of these names were `GAME_<NAME>` environment variables in 0.1.0 and 0.2.0; `scripts` and `script_memory_mb` first appear in 0.3.0.
+0.3.0 moved them to the file and refuses the old variables with the lines to paste, `config.rs:548-570`.)
 
 The settings' neighbours, frozen with them: the four layers and their order (`config.rs:701-735`; built-in, enabled extensions'
 `[settings]`, the file, the data editor's `setting` target); the `[rules.<name>]` and `[ext.<extension>]` tables of the file
@@ -160,6 +165,11 @@ scripts:
 `SHAIYA_PASSWORD` (for `create_account`), the setup's and `compose.yaml`'s variables (`PG_*`, `MSSQL_*`, `PSM_DATA_DIR`,
 `SHAIYA_PSQL`). **Not frozen:** the test variables (`TEST_DATABASE_URL`, `PROPTEST_CASES`, `FUZZ_*`, `SWARM_TEST_BOTS`), the bot's use of
 `SHAIYA_PASSWORD`, and the developer tools' variables: they serve the project's own work, not an operator's server.
+
+The game server's start-up variables are not read with `env::var("…")`: `Startup::from_vars` takes the whole environment
+(`std::env::vars_os`, `config.rs:543`) and looks the names up with `get("GAME_BIND")` and so on (lines 549-575), so a source scan for
+`env::var("…")` does not see `GAME_BIND` or `GAME_SERVER_ID` (C9 makes them a `pub const` table). The variables of `compose.yaml`,
+`.env.example`, the shell scripts and the Python tools are outside the crates altogether (section 7.2 says how they are checked).
 
 **Asymmetry worth knowing:** a misspelt `GAME_` variable stops the game server; a misspelt `LOGIN_` or `EDITOR_` variable is ignored
 silently (`login-server/src/config.rs:32` reads by name with a default). See D17.
@@ -224,7 +234,7 @@ be rebuilt from the originals (`tools/setup.sh --reset`, `data-editor content re
 data. Since v0.3.0 only `client` changed (`client.monsters`, for the pets; `load_client.py` adds it to an older import). Two things tie
 them to the frozen surface all the same: an extension's `rows.toml` names the columns of `defs.items`, `defs.skills` and `defs.mob_items`
 in `set` and `copy.columns` (`data-editor/src/ext/tables.rs:19-41`, `rows.rs:179-204`), and the data editor's `edits.fields` keep edits by
-column name so that they survive a re-import. See D10.
+column name so that they survive a re-import (section 4.7). See D10 and D19.
 
 ## 4. The extension API
 
@@ -308,25 +318,103 @@ is empty).
 
 `scripts.md` already promises the rule this page proposes: "version 1 may gain functions and optional arguments, never lose or change one".
 
-### 4.6 Counts
+### 4.6 The settings' and options' editor keys
+
+The data editor's `setting` target holds a game setting by its name, and an extension option as `ext.<extension>.<key>`
+(`data-editor/src/settings.rs:30`); its one field is `value`. The `rule` target holds a rule by its name, field `rule`. Both are in 4.7's
+table.
+
+### 4.7 The data editor's edits (what an operator's edits are written in)
+
+Every edit an operator makes lives in `edits.fields` (`target`, `key`, `field`, `value` jsonb, `original` jsonb, `change_set`;
+`db/migrations/0030_data_edits.sql:21-31`) and `edits.rows` (rows added or removed), with the history in `edits.change_sets` and
+`edits.log`. `data-editor apply` writes them back into `defs` and `world` after every import, by target, key and field; the export file
+(`data-editor/src/export.rs`, format `shaiya-afterglow-edits` version 1, lines 16-19) is `to_jsonb` of those rows. So the vocabulary below
+is data an operator keeps across upgrades: a target, key format or field that disappears orphans the operator's edits. The registry is
+`data-editor/src/registry.rs:373-545` (`TARGETS`), the fields at lines 194-335.
+
+| target | table | key (as written) | fields |
+|---|---|---|---|
+| `mob` | `defs.mobs` | `mobid` | the columns of `MOB_FIELDS` (`registry.rs:194`: `exp`, `ai`, `money1`, `money2`, `questitemid`, `hp`, `sp`, `mp`, `dex`, `wis`, `luc`, `day`, `size`, `attrib`, `defense`, `magic`, `resiststate1` to `10`, …) |
+| `mob_drop` | `defs.mob_items` | `mobid/itemorder` (`2/57`) | `grade`, `droprate` (`:265`) |
+| `item_grade` | `defs.items` | `itemid` | `grade` (`:266`) |
+| `spawn_area` | `world.mob_areas` | `map/seq` | `SPAWN_AREA_FIELDS` (`:271`) |
+| `spawn_mob` | `world.mob_area_mobs` | `map/area seq/seq` | `mob_id`, `count` (`:279`) |
+| `portal` | `world.map_portals` | `map/seq` | `PORTAL_FIELDS` (`:281`) |
+| `obelisk` | `world.obelisks` | `seq` | `OBELISK_FIELDS` (`:291`) |
+| `obelisk_guard` | `world.obelisk_guards` | `obelisk seq/seq` | `OBELISK_GUARD_FIELDS` (`:301`) |
+| `boss_group` | `world.boss_groups` | `seq` | `BOSS_GROUP_FIELDS` (`:312`) |
+| `boss_follower` | `world.boss_followers` | `group seq/seq` | `BOSS_FOLLOWER_FIELDS` (`:323`) |
+| `setting` | `content.setting_values` | a setting's name, or `ext.<extension>.<key>` | `value` (`:268`) |
+| `rule` | `content.rule_values` | a rule's name | `rule` (`:269`) |
+
+The field names are the column names of those tables, so this section and D10 overlap: freezing the edit vocabulary freezes those
+columns' names in `defs` and `world` too. The command line that writes edits (`data-editor draft add set <target> <key> <field> <json>`)
+is in 4.9. **MAINTAINER DECISION D19.**
+
+### 4.8 Save formats inside the database
+
+Rows whose *content* is a format, not just a column type: a 1.x server must read every row a 1.0 server wrote.
+
+| where | holds | read at |
+|---|---|---|
+| `content.extensions.manifest` (jsonb) | the manifest as read | `game-server/src/pg.rs:611` (`manifest->>'server'`), `data-editor ext show` |
+| `content.ext_rows.row` (jsonb) | an extension's row as installed | `data-editor content rebuild`, `ext remove` |
+| `content.ext_settings.value`, `content.setting_values.value` (text) | a setting's value as its parser reads it | `config.rs:825-839` |
+| `content.ext_rules.rule`, `content.rule_values.rule` (jsonb) | a rule as written (section 4.3) | `config.rs:959-983` |
+| `content.ext_item_effects.effect`, `content.ext_skill_abilities.abilities` (jsonb) | as written in `rows.toml` (section 4.4) | `pg::load_item_effects`, `pg::load_skill_abilities` (`main.rs:107-108`) |
+| `content.ext_options.spec` (jsonb) | an option's spec | `config.rs:896-908` |
+| `content.script_values.value`, `content.script_globals.value` (jsonb) | the scripts' stored values (booleans, numbers, strings) | `script/store.rs`, `config.rs:909-918` |
+| `content.client_monsters.fields` (jsonb) | an added monster record's fields by the names of `MONSTER_FIELDS` (`tools/sdata/client_sdata.py:32`) and `name` | `tools/sdata/client_patch.py` |
+| `character_pets.egg` (text) | the egg's craft name (the monster in it) | `game-server/src/pg/character.rs` |
+| `character_items`, `bank_items`, `guild_bank_items`, `market_*` (`craft_name`, `gems` bytea of 6) | the original's item formats | the item code |
+| `edits.fields.value`, `.original`, `edits.log.before`, `.after` (jsonb) | an edit's values (4.7) | `data-editor apply`, History, Undo, export |
+| `content.imports.files`, `.tables` (jsonb) | the SHA-256 of every imported file and table | the importers, `content status` |
+| `content.client_patches`, `content.client_patch_files` | the ledger of generated client patches (numbers from 109; 109 and 110 generated, 111 due for the pets) | `tools/sdata/client_patch.py` (D20) |
+
+**MAINTAINER DECISION D21.** A3's step 5 proves that 0.3.0's rows of these kinds still read.
+
+### 4.9 Operator commands
+
+What the README, `docs/server/deploy.md` and the setup teach an operator to type. Where a usage text is a constant, it is named.
+
+| command | words and arguments | source |
+|---|---|---|
+| `tools/setup.sh` | `[--sqlserver] [--no-account] [--reset] [--extension <folder>]... <PSM_Data folder \| exported definitions folder> <PS_Game/Data folder>` | `tools/setup.sh:26` (`usage`) |
+| `tools/game-server.sh`, `tools/login-server.sh`, `tools/data-editor.sh` | `start\|stop\|restart\|status\|logs` | `tools/game-server.sh:3`, `:47`; `login-server.sh:3`, `:33`; `data-editor.sh:3`, `:34` |
+| `tools/fetch-release.sh` | `[--keep DIR] [tag]` | its header, line 3 |
+| `tools/restore_backups.sh` | none (run inside the SQL Server container) | its header, lines 2-6 |
+| `tools/patch_client_ip.py` | `<game.exe> <output.exe> <ipv4>` | its usage line |
+| `game-server` | none, or `config [--example]`, `rules [--check [file]]` | `game-server/src/main.rs:62` |
+| `data-editor` | the commands of `USAGE` | `data-editor/src/main.rs:11-47` |
+| `servers` | `list \| add <id> <name> <ipv4> [capacity] [version] \| remove <id> \| enable <id> \| disable <id> \| heartbeat …` | `login-server/src/bin/servers.rs:21` |
+| `create_account` | `<username> [status]` (password from `SHAIYA_PASSWORD` or standard input) | `login-server/src/bin/create_account.rs:18` |
+| `mall` | `show <user> \| points <user> add\|take\|set <n> \| premium <user> <type> [<days>] \| deliver <user> <code>` | `login-server/src/bin/mall.rs:16-17` |
+| `console <server id> <command>` and the in-game `.command` | `help`/`?`, `info`, `notice`, `quit`, `restart`, `reload`, `rules`, `scripts`, `allout`, `close`, `open`, `maxusers`, `kick`, `exp`, `killrate`, `shop`, `killcount`, `zones`, `stats`, `map` (20 words and `?`) | `game-server/src/console.rs:212-293` (`parse`); `login-server/src/bin/console.rs:20` |
+
+Not frozen (proposed): the `bot` command line (`bot/src/main.rs:11`, a development tool) and the data editor's HTTP API behind
+`data-editor serve` (its page is the only client). **MAINTAINER DECISION D15.**
+
+### 4.10 Counts
 
 44 file settings; 24 operator environment variables of the binaries (3 `GAME_`, 18 `LOGIN_`, 3 `EDITOR_`) besides `DATABASE_URL`,
 `RUST_LOG`, `SHAIYA_PASSWORD`; 36 migrations (35 released); 6 rule types and 11 rule points (7 a `deny` names); 5 item effects and 1 skill
-ability; Lua API 1 with 24 `game.*` functions, 3 `game.*` values, 21 player methods, 8 events and 8 points.
+ability; Lua API 1 with 24 `game.*` functions, 3 `game.*` values, 21 player methods, 8 events and 8 points; 12 data editor targets; 20
+console words.
 
 ## 5. Candidate cleanups before the freeze (done once, in A2's first step)
 
 | # | candidate | finding | recommendation |
 |---|---|---|---|
-| C1 | `stats_every` | the only duration not named `_secs` (`config.rs:202`); **never released** (added for 0.4.0) | **MAINTAINER DECISION D3.** Rename to `stats_secs` (as `heartbeat_secs`, also an interval) before the 0.4.0 tag, without an alias since no release had it; the changelog's 0.4.0 entry and `docs/plans/test-bots.md` follow |
+| C1 | `stats_every` | the only duration not named `_secs` (`config.rs:202`); **never released** (added for 0.4.0) | **MAINTAINER DECISION D3.** Rename to `stats_secs` (as `heartbeat_secs`, also an interval) before the 0.4.0 tag, **and read `stats_every` with the warning** like D4 and D5 (the mechanism of section 1.1 costs nothing more once it exists). Without the alias the rename would stop the maintainer's own server at its next start if its file or the editor holds `stats_every` (an unknown name stops the start, `config.rs:691` and `resolve`, line 711); with it, nobody needs to look at the live database first. The docs that teach `stats_every = 10` follow: `docs/testing/load-pvp.md:16`, `docs/server/deploy.md:154`, `docs/plans/test-bots.md`, and the 0.4.0 changelog entry |
 | C2 | `log` | the most generic key in the file: `log = false` reads as "no logging", but it turns off the game log only (`config.rs:261`; the field is already `game_log`) | **MAINTAINER DECISION D4.** Rename to `game_log`, `log` read with the warning (section 1.1); keep `chat_log` and `log_days` (the latter covers both logs) |
-| C3 | `market_maps` | about the **personal shop** (it makes `deny personal_shop`, `rules/resolve.rs:121`), while "market" is the auction house everywhere else (`0025_market.sql`, `market_pass`) | **MAINTAINER DECISION D5.** Rename to `personal_shop_maps`, `market_maps` read with the warning; the rule it makes becomes `setting.personal_shop_maps` |
+| C3 | `market_maps` | about the **personal shop** (it makes `deny personal_shop`, `rules/resolve.rs:121`), while "market" is the auction house everywhere else (`0025_market.sql`, `market_pass`) | **MAINTAINER DECISION D5.** Rename to `personal_shop_maps`, `market_maps` read with the warning; the rule it makes becomes `setting.personal_shop_maps`. The box's own `config/game.toml` sets `market_maps`: A2 does not edit that file (it is the maintainer's); renaming the line there is on the maintainer's list (section 9.1), and until then the server starts with the warning |
 | C4 | `LOGIN_FAILURE_LIMIT`, `LOGIN_FAILURE_WINDOW_SECS`, `LOGIN_LOCKOUT_SECS` | the per-address trio does not follow the pair and account trios (`LOGIN_PAIR_FAILURES`, `…_WINDOW_SECS`, `…_LOCKOUT_SECS`) | **MAINTAINER DECISION D6.** Keep: rarely set, clear in the docs' grouped row, and a rename would carry two names through 1.x |
-| C5 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` | old names from before 0.2.0, read **silently** (`create_account.rs:21`, `tools/dbconn.py:83`, `tools/dbconn.sh`), unlike the freeze's "with a warning" | **MAINTAINER DECISION D7.** Remove at 1.0 with a "Removed" changelog line (renamed two releases ago); keep reading the old export format name `newshaiya-edits` (`data-editor/src/export.rs:18`), which is data, not a setting |
+| C5 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` | old names from before 0.2.0, read **silently** (`create_account.rs:21`, `tools/dbconn.py:83`, `tools/dbconn.sh`), unlike the freeze's "with a warning" | **MAINTAINER DECISION D7.** Remove at 1.0 with a "Removed" changelog line (renamed in 0.2.0); keep reading the old export format name `newshaiya-edits` (`data-editor/src/export.rs:18`), which is data, not a setting |
 | C6 | `kill_boost_skills` | a shorthand that the Kill Boost Stones 1.1.0 no longer use (they carry abilities), kept "for a skill an extension does not own" | **MAINTAINER DECISION D8.** Keep, frozen: cheap, documented, tested |
 | C7 | `ranking_times` | called "a test override" in its own documentation (`config.rs:325`, `settings.md`) | Part of **D8.** Keep, frozen; reword its doc line as an operator's override (the battle's times), which it is |
 | C8 | unknown `LOGIN_…`/`EDITOR_…` variables | ignored silently, while a stray `GAME_` stops the game server | **MAINTAINER DECISION D17.** A warning at start naming the variable (not a stop: a variable of another program may share the prefix) |
-| C9 | the environment variables read through inline closures | `login-server/src/config.rs:32-54` and `data-editor/src/main.rs:95`, `:206-208` have no list a test can read | Not a decision: A2 moves each into a `pub const` table (name, default) that the reader uses, as `config::SETTINGS` does |
+| C9 | the environment variables read without a list | `login-server/src/config.rs:32-54` and `data-editor/src/main.rs:95`, `:206-208` read through inline closures; the game server's start-up variables through `get("…")` over the whole environment (`config.rs:549-575`) | Not a decision: A2 moves each into a `pub const` table (name, default) that the reader uses, as `config::SETTINGS` does: `LOGIN_VARS`, `EDITOR_VARS`, `config::STARTUP_VARS` (`DATABASE_URL`, `GAME_BIND`, `GAME_SERVER_ID`, `GAME_CONFIG`) |
 | C10 | `script_memory_mb`'s parser | carries the doc comment of `console_level` (`config.rs:1076`, "The staff level the console is open to") | Not a decision: move the comment |
 | C11 | script point `pvp_death` | next to `pvp_kills`; the rules' internal name is `pvp_deaths` | **MAINTAINER DECISION D12.** Keep: `pvp_kills` answers a count, `pvp_death` a yes or no, and an alias would add a second name to API 1 for nothing |
 
@@ -340,152 +428,204 @@ Documented but dead: none (every setting and every documented variable is read).
 | `docs/server/settings.md`, "Tests" | only `DATABASE_URL`; `SWARM_TEST_BOTS` missing | `TEST_DATABASE_URL` first, then `DATABASE_URL`; the bot's tests `TEST_DATABASE_URL` only; `SWARM_TEST_BOTS` (default 20, at least 20) |
 | `docs/server/settings.md`, "Tools" | no `MSSQL_SA_PASSWORD` | its row (the SQL Server container's `sa` password, 8 characters with upper and lower case and a digit; only for `--sqlserver`) |
 | `docs/server/settings.md`, top | nothing about the freeze | one paragraph: the names and defaults are stable in 1.x, renames keep the old name with a warning (link to `docs/server/stability.md`) |
-| `docs/server/scripts.md` line 8 | "this page may change in the next releases" | API 1 is stable (link to `docs/server/stability.md`) |
+| `docs/server/scripts.md` lines 8-9 | "The extension system is still being built (pets are next), so this page may change in the next releases" | API 1 is stable (link to `docs/server/stability.md`); the pets are released |
 | `docs/server/rules.md`, `effects.md`, `pets.md` | no stability statement | one line each, as above |
+| `docs/testing/load-pvp.md:16`, `docs/server/deploy.md:154`, `docs/plans/test-bots.md` | `stats_every` | the new name, if D3 is taken |
+| every page that names `log` or `market_maps` as a setting | the old names | the new ones, if D4 and D5 are taken (`grep -rn` over `docs/`, `README.md`, `config/game.toml.example` is regenerated) |
 
 ## 7. Build: piece A2, the freeze checks
 
-**Goal.** A test fails when a frozen name, default, migration or extension API name changes, and when a new one appears without the
-changelog saying so. Output: the cleanups of section 5 (as decided), the tests below, snapshot files, and `docs/server/stability.md`
-(the operator's page: what is stable, what is not, how renames work, what a 2.0 would be). No server, database or config of the box is
-touched; the PostgreSQL test uses `TEST_DATABASE_URL`.
+**Goal.** A test fails when a frozen name, default, migration, schema object, extension API name, edit vocabulary entry or operator
+command changes, and when a new one appears without the changelog saying so. Output: the cleanups of section 5 (as decided), the docs of
+section 6, the tests below, the snapshot files, and `docs/server/stability.md` (the operator's page: what is stable, what is not, how
+renames work, what a 2.0 would be). No server, live database or config of the box is touched: A2 edits no `config/game.toml`, and its
+PostgreSQL test runs on the box against `TEST_DATABASE_URL` only.
 
 ### 7.1 The snapshot files
 
-In `tests/stability/` at the repository root, next to `tests/fixtures/`. Plain text, one entry a line, sorted, each with the release it
-first appeared in:
+In `tests/stability/` at the repository root, next to `tests/fixtures/`. Plain text, one entry a line, sorted, each ending with
+`# <since>`, the release the entry first appeared in. **One rule for every file:** a line whose `since` is an earlier release than this
+build's (`version::running()`, `0.4.0` for `0.4.0-dev`) is frozen; a line whose `since` is this build's release is not released yet and
+may still change. `STABILITY_WRITE=1` adds new lines with `since` = this release, may rewrite or drop lines of this release, and never
+rewrites or drops a line of an earlier release (it stops and names it). After a tag, the next `-dev` version makes that release's lines
+frozen by itself; nothing is appended at the tag.
 
 | file | a line |
 |---|---|
-| `settings.txt` | `check_ip = true  # 0.3.0` (the name, the default as `game-server config --example` writes it, since) |
-| `environment.txt` | `login-server LOGIN_BIND = 0.0.0.0:30800  # 0.1.0` (binary, variable, default, since) |
-| `migrations.txt` | `0001_accounts.sql 9f…  # 0.1.0` (file, SHA-256 of the bytes, since); only released migrations |
-| `schema.txt` | `public.characters.fallen_at timestamptz null  # 0.1.0` (schema, table, column, type, nullability, since) for `public`, `content`, `edits` |
-| `extension-api.txt` | `rule-type deny  # 0.3.0`, `rule-key deny point`, `rule-point capture  # 0.4.0`, `effect capture below = 30`, `lua game.spawn`, `lua-handle teleport`, `lua-event login`, `lua-point pvp_death`, `manifest-key server  # 0.4.0`, `rows-key item effect`, `option-type maps`, `format 1`, `api 1`, `export shaiya-afterglow-edits 1` |
-| `renamed.txt` | `setting log -> game_log  # 0.4.0` (kind, old, new, since): the old names that must still be read |
+| `settings.txt` | `check_ip = true  # 0.3.0` (the name, the default as `game-server config --example` writes it) |
+| `environment.txt` | `login-server LOGIN_BIND = 0.0.0.0:30800  # 0.1.0` (binary or tool, variable, default), for the variables section 2.2 proposes frozen, including those of `compose.yaml` and the setup |
+| `migrations.txt` | `0001_accounts.sql 9f…  # 0.1.0` (file, SHA-256 of the bytes): **every** file of `db/migrations/`; 0036 says `0.4.0` until the 0.4.0 tag freezes it |
+| `schema.txt` | for the schemas `public`, `content`, `edits`: `column public.characters.fallen_at timestamptz null  # 0027 0.1.0`, `constraint public.character_items character_items_pkey PRIMARY KEY (…) DEFERRABLE  # 0007 0.1.0` (`pg_get_constraintdef`), `index …` (`pg_indexes.indexdef`), `sequence public.item_uid_seq  # 0006 0.1.0` (also `market_id_seq`, `market_money_id_seq` of 0025); `_sqlx_migrations` left out. The migrations create no views, functions or types. Each line names the migration that made it |
+| `extension-api.txt` | `rule-type deny  # 0.3.0`, `rule-key deny point`, `rule-point capture  # 0.4.0`, `effect capture below = 30  # 0.4.0`, `lua game.spawn`, `lua-handle teleport`, `lua-event login`, `lua-point pvp_death`, `manifest-key server  # 0.4.0`, `rows-key item effect`, `option-type maps`, `format 1`, `api 1` |
+| `edits.txt` | `target mob defs.mobs key mobid  # 0.1.0`, `field mob exp`, `export shaiya-afterglow-edits 1` (from `registry.rs` and `export.rs`) |
+| `commands.txt` | `data-editor ext install [--skip-installed] <folder>`, `console reload`, `setup --reset`, `game-server.sh restart`, … (section 4.9) |
+| `renamed.txt` | `setting log -> game_log  # 0.4.0` (kind, old, new): the old names that must still be read |
 
-The "since" of today's entries is computed once from the tags (sections 2 to 4 give it). Before the 0.4.0 tag, entries first released in
-0.4.0 say `0.4.0`.
+The `since` of today's entries is computed once from the tags (sections 2 to 4 give it).
 
 ### 7.2 The tests (by name)
 
 | test | crate, file | checks |
 |---|---|---|
-| `stability_settings_match_the_snapshot` | `game-server`, `tests/stability.rs` | `config::SETTINGS` against `settings.txt`: no line removed or changed; a new line only with `since` = this build's release (`version::running()`) |
+| `stability_settings_match_the_snapshot` | `game-server`, `tests/stability.rs` | `config::SETTINGS` against `settings.txt` under 7.1's rule |
 | `stability_renamed_settings_still_resolve` | same | every `renamed.txt` setting: the old name in a file, an extension layer and an editor layer resolves to the new one with a warning; both names in one file is an error; `GAME_<OLD>` prints the new name |
-| `stability_every_setting_is_documented` | same | each `SETTINGS` name and default is in the table of `docs/server/settings.md` and in `config/game.toml.example` (the existing `the_example_is_the_committed_file_and_reads_as_nothing_set`, `config.rs:1389`, keeps the example current) |
-| `stability_every_environment_variable_is_listed` | same | every `env::var("…")` and `env::var_os("…")` in `crates/*/src/**/*.rs` is in `environment.txt` or in a short allowlist of test variables, and every `environment.txt` name is in `docs/server/settings.md` |
-| `stability_login_variables_match_the_snapshot` | `login-server`, `src/config.rs` tests | the new `pub const` table of `LOGIN_*` against `environment.txt` |
-| `stability_editor_variables_match_the_snapshot` | `data-editor`, `tests/stability.rs` | the new `pub const` table of `EDITOR_*` against `environment.txt` |
-| `stability_released_migrations_are_unchanged` | `game-server`, `tests/stability.rs` | every `migrations.txt` file exists with the same SHA-256; no gap in the numbers; a file not listed has a higher number than every listed one |
-| `stability_schema_is_additive` | `game-server`, `tests/postgres.rs` (needs `TEST_DATABASE_URL`, skips without) | after the migrations in a throwaway schema, `information_schema.columns` of `public`, `content`, `edits` against `schema.txt`: every line still there with the same type and nullability (a widening from not null to null allowed); a new column only with `since` = this release |
-| `stability_rules_and_effects_match_the_snapshot` | `game-server`, `tests/stability.rs` | rule types, points, deny points, scope and type keys; effect and ability types with their parameters and defaults; against `extension-api.txt` |
+| `stability_every_setting_is_documented` | same | each `SETTINGS` name and default is in the settings table of `docs/server/settings.md`. The test parses the table **as it is written**: a row may hold several settings (`` `handshake_secs`, `idle_secs` `` with `` `30`, `600` ``, lines 99, 100, 104, 106, 119) and an empty default is written `empty`; the docs are not reformatted to suit the test. (`config/game.toml.example` is kept current by the existing `the_example_is_the_committed_file_and_reads_as_nothing_set`, `config.rs:1389`) |
+| `stability_every_environment_variable_is_listed` | same | every `env::var("…")`, `env::var_os("…")` and `dotenvy::var("…")` in `crates/*/src/**/*.rs`, plus the C9 tables (which cover the `get("…")` reads of the game server), is in `environment.txt` or in a short allowlist of test variables; every `environment.txt` name is in `docs/server/settings.md`. **Checked by hand** (the reviewer, 7.4): `compose.yaml`, `.env.example`, the shell scripts and the Python tools, which the scan cannot read reliably |
+| `stability_login_variables_match_the_snapshot` | `login-server`, `tests/stability.rs` (the crate has a `lib.rs`, so `cargo test -p login-server --test stability` works) | `LOGIN_VARS` against `environment.txt` |
+| `stability_editor_variables_match_the_snapshot` | `data-editor`, `tests/stability.rs` | `EDITOR_VARS` against `environment.txt` |
+| `stability_released_migrations_are_unchanged` | `game-server`, `tests/stability.rs` | every file of `db/migrations/` is in `migrations.txt` and the reverse; the SHA-256 of each frozen line matches; numbers without gaps |
+| `stability_schema_is_additive` | `game-server`, `tests/postgres.rs` (PostgreSQL; `TEST_DATABASE_URL`, else `DATABASE_URL`, as the other tests there, so CI, which sets only `DATABASE_URL` at `ci.yml:30`, runs it; skips without either) | migrates a **scratch database** (`CREATE DATABASE stability_<hex>`, dropped after) and reads `information_schema.columns`, `pg_constraint`, `pg_indexes` and `pg_sequences` of `public`, `content`, `edits` against `schema.txt`: a frozen line must still be there with the same type, nullability or definition (a widening from not null to null allowed). Not the existing `TestDb` (`tests/postgres.rs:25-50`): it puts the `public` tables in a `test_<hex>` schema, while `content` and `edits` are fixed-name schemas shared by every test run of that database. If `CREATE DATABASE` is refused on the box, the test compares `test_<hex>` as `public` and says that `content` and `edits` were read as shared |
+| `stability_rules_and_effects_match_the_snapshot` | `game-server`, `tests/stability.rs` | rule types, points, deny points, scope and type keys; effect and ability types with their parameters and **defaults**; against `extension-api.txt` |
 | `stability_lua_api_matches_the_snapshot` | same | a dry-run Lua state (as `ext check` makes) lists the keys of `game` and of the handle's methods, the event and point names and the sandbox's globals; `API_VERSION`; against `extension-api.txt` |
-| `stability_manifest_and_rows_match_the_snapshot` | `data-editor`, `tests/stability.rs` | the manifest's keys at each level, option types and spec keys, the rows files' entry kinds and keys, the extendable tables and their locked columns, `FORMAT`, the export file's format and version |
-| `stability_new_entries_are_in_the_changelog` | `game-server`, `tests/stability.rs` | every snapshot line whose `since` is this build's release is named (in backticks) in the first section of `CHANGELOG.md` (`## <version> (unreleased)`); every `renamed.txt` line of this release is under a "Renamed" heading there |
+| `stability_manifest_and_rows_match_the_snapshot` | `data-editor`, `tests/stability.rs` | the manifest's keys at each level, option types and spec keys, the rows files' entry kinds and keys, the extendable tables and their locked columns, `FORMAT`, against `extension-api.txt`; the edit targets, their tables, key names and fields (`registry.rs` `TARGETS`), the export file's format and version, against `edits.txt` |
+| `stability_commands_match_the_snapshot` | `game-server`, `tests/stability.rs` | the `USAGE` constants (`data-editor/src/main.rs:11`, `servers.rs:21`, `mall.rs:16`, `console.rs:20`, and new constants for `create_account` and `game-server`'s usage), the console words (a new `pub const` list that `console::parse` uses), and the usage lines of `tools/setup.sh`, the three run scripts and `tools/fetch-release.sh` (the line with `usage:` in each file) against `commands.txt`: no frozen word or argument removed |
+| `stability_new_entries_are_in_the_changelog` | `game-server`, `tests/stability.rs` | every snapshot line of this release is covered (below) in the first section of `CHANGELOG.md`, the one whose heading matches `^## (\d+\.\d+\.\d+) \(unreleased\)$`; every `renamed.txt` line of this release is in a paragraph that starts **Renamed** (the changelog has no `###` headings, only bold leads such as **The stats line**) naming the old and the new name in backticks |
 
-The lists the parsers already use become `pub const`s that the snapshot tests read (the manifest's `only_keys` arrays, the rule types' own
-keys and scope keys, each effect's parameter names, the rows entry keys, the environment tables of C9): one list in the code, never a
-second copy in the test. A test that needs an opinion (does this key belong to the API?) reads the const, not the source text.
+**What covers what** (for the changelog test). A name covers a line when it appears inside a backticked span of the section as a whole
+word. A setting or variable is covered by its own name; a migration's line and every `schema.txt` line it made by `Migration NNNN` (the
+changelog already writes "Migration 0036"); an effect's or rule type's parameter lines by the effect's or type's name; a rule point by its
+name; a Lua name by `game.<name>` or `p:<name>` or the bare name; a manifest or rows key by the key; an edit target or field by the target's
+name; a command by its command word. The test must pass on its first day: A2 runs it against today's 0.4.0 entry and adds what is
+missing to the changelog, never weakens the test.
 
-**Updating a snapshot.** `STABILITY_WRITE=1 cargo test -p <crate> --test stability` appends the new entries with `since` = this release
-and refuses to rewrite or drop an existing line; the developer then adds the changelog line. A frozen line can only change by hand, and the
-reviewer refuses that diff unless the line's `since` is this release (an entry not yet released).
-
-**At a release** (`docs/plans/release.md` and A4's checklist): the migrations added since the last tag are appended to `migrations.txt`
-before the tag; `release.yml` gains a step that fails when a file of `db/migrations/` is not in `migrations.txt`.
+The lists the parsers already use become `pub const`s that the snapshot tests read: the manifest's `only_keys` arrays, the rule types' own
+keys and scope keys, the rows entry keys, the C9 environment tables, the console words, and **each effect's parameters with their
+defaults** (today inline, such as `map_or(30, …)` for `capture`'s `below` and `map_or(15, …)` for its `range`, `effects.rs:514`, `:526`):
+the parser takes its defaults from the const, so there is one source. One list in the code, never a second copy in the test.
 
 ### 7.3 Order inside A2
 
-1. The cleanups the maintainer accepted (section 5), with their changelog lines and the docs of section 6. The rename mechanism of
-   section 1.1 comes first if any rename is accepted.
-2. The `pub const` lists (C9 and the parsers' lists), with no change of behaviour.
-3. The snapshot files and the tests; `docs/server/stability.md`.
+1. The cleanups the maintainer accepted (section 5), with their changelog lines (a **Renamed** paragraph) and the docs of section 6. The
+   rename mechanism of section 1.1 comes first if any rename is accepted.
+2. The `pub const` lists, with no change of behaviour.
+3. The snapshot files (`STABILITY_WRITE=1`), the tests, `docs/server/stability.md`.
 
 A2 lands before A4, so its cleanups ship in 0.4.0.
 
 ### 7.4 The reviewer's checklist
 
-- [ ] `git diff --stat` touches no released migration (`db/migrations/0001` to `0035`, and `0036` after the 0.4.0 tag).
+- [ ] `git diff --stat` touches no frozen migration (`db/migrations/0001` to `0035`; `0036` too after the 0.4.0 tag) and no
+      `config/game.toml`.
 - [ ] Every line of `tests/stability/*.txt` was produced by `STABILITY_WRITE=1`, not typed; spot-check five against the code.
-- [ ] No snapshot line with an older `since` differs from what sections 2 to 4 of this page list.
+- [ ] No snapshot line of an earlier release differs from what sections 2 to 4 of this page list.
 - [ ] Each accepted rename: the old name works in all four layers and as `GAME_<OLD>`, with a warning naming the place; the data editor
-      refuses to write the old name; `game-server config` prints the new one; the changelog names both.
-- [ ] Remove a setting from `SETTINGS` locally, rename a rule type, change one byte of `0001_accounts.sql`: each makes its test fail
-      with a message that says what to do (the reviewer runs these three, then restores).
-- [ ] `stability_schema_is_additive` ran against `TEST_DATABASE_URL` (not skipped) and never against `DATABASE_URL`.
-- [ ] `docs/server/settings.md`, `scripts.md`, `rules.md`, `effects.md` carry the stability line; `python3 tools/check_links.py` clean.
+      refuses to write the old name; `game-server config` prints the new one; the changelog's **Renamed** paragraph names both.
+- [ ] Remove a setting from `SETTINGS` locally, rename a rule type, change one byte of `0001_accounts.sql`: each makes its test fail with
+      a message that says what to do (the reviewer runs these three with `cargo test`, then restores with `git checkout -- <file>`).
+      **While `0001_accounts.sql` is changed, no `cargo build --release`**: `target/release` is the live game's, and `build.rs` compiles
+      the migrations folder into the binary.
+- [ ] `stability_schema_is_additive` ran **on the box against `TEST_DATABASE_URL`** (`grep -c '^TEST_DATABASE_URL=' .env` is 1 first) and
+      was not skipped; it never ran against the live `DATABASE_URL`.
+- [ ] By hand: the variables of `compose.yaml`, `.env.example`, the shell scripts and the Python tools against `environment.txt` and
+      `docs/server/settings.md`.
+- [ ] `docs/server/settings.md`, `scripts.md`, `rules.md`, `effects.md` carry the stability line; `python3 tools/check_links.py` shows no
+      new error.
 - [ ] fmt and clippy clean; the commits are local, no trailer.
 
 ### 7.5 Risks
 
 | risk | answer |
 |---|---|
-| Snapshot churn makes developers bless without thinking | Only names, defaults and hashes are snapshotted, never the doc lines; the write mode cannot rewrite a frozen line |
-| The changelog check is fragile on its heading | One regex, `^## (\d+\.\d+\.\d+) \(unreleased\)`, documented in `docs/server/stability.md`; the test says which heading it looked for |
-| The source scan of `env::var` misses a variable read another way (`dotenvy::var`, a macro) | The scan also matches `var_os` and `dotenvy::var`; the C9 tables make the main readers explicit |
-| A Lua dry-run state in an integration test needs internals | Add one `pub fn script::api_names()` that builds the state as `ext check` does and returns the sorted names |
-| The schema test depends on PostgreSQL | It skips without `TEST_DATABASE_URL` like the others; CI has PostgreSQL (`.github/workflows/ci.yml`) and runs it |
-| `0036` is frozen only from the tag | `migrations.txt` lists it with `since 0.4.0`; until the tag the test treats a `since` equal to this release as editable |
+| Snapshot churn makes developers bless without thinking | Only names, defaults, definitions and hashes are snapshotted, never doc lines; the write mode cannot rewrite a frozen line |
+| The changelog test fails on its first day | "What covers what" above; A2 fixes the changelog's 0.4.0 entry, not the test |
+| The source scan of environment variables misses a read | The C9 tables make every binary's reads explicit; the scan is a second net; the files outside the crates are checked by hand |
+| A Lua dry-run state in an integration test needs internals | One `pub fn script::api_names()` that builds the state as `ext check` does and returns the sorted names |
+| The schema test depends on PostgreSQL and `CREATE DATABASE` | It skips without a URL like the others; CI's PostgreSQL user owns its server and may create databases; the fallback of 7.2 on the box |
+| A rename lands while the maintainer's files use the old name | The alias (section 1.1) keeps the server starting; the lines to rename are on the maintainer's list (9.1) |
 
 ## 8. Build: piece A3, the upgrade drill from v0.3.0
 
 **Goal.** A database made by the 0.3.0 release, holding a little of everything, upgraded by this build's binaries; the drill written as a
 script and run; `docs/server/upgrade.md` written from it. The downgrade stated.
 
-### 8.1 Where it runs (and what it must never touch)
+### 8.1 Where it runs, and what it must never touch
 
-- A **scratch database** on the test server (`TEST_DATABASE_URL`, port 5434): `CREATE DATABASE afterglow_upgrade_drill`, dropped at the
-  end (a throwaway `postgres:16` container on `127.0.0.1:5440` if creating a database there is refused). Never `DATABASE_URL`
-  (`newshaiya`), never the box's `.env`.
-- A **drill folder** outside the checkout (for example `/tmp/afterglow-drill-<pid>/`) holding the v0.3.0 binaries, this build's binaries,
-  its own `.env` (the scratch URL only) and its own `config/game.toml`. Every binary runs with that folder as its working directory and
-  with a clean environment (`env -i PATH=… HOME=… DATABASE_URL=<scratch> …`): the servers read `.env` and `config/game.toml` from the
-  working directory, so a binary started in the checkout would read the live game's files. Memory note "dbconn.sh env sticks": no tool
-  of the checkout (`tools/dbconn.sh`, `tools/setup.sh`) is sourced in the drill's shell.
-- Servers of the drill bind `127.0.0.1:31800` (login) and `127.0.0.1:31810` (game), never 30800 or 30810.
-- The v0.3.0 binaries come from `tools/fetch-release.sh --keep <drill>/v0.3.0 v0.3.0` (no build). Only if that release cannot be
-  downloaded: a `git worktree` of `v0.3.0` built with its own `CARGO_TARGET_DIR`, as the one cargo command running on the box.
+The box runs the live game from this checkout: `target/release/` holds its binaries (and `tools/game-server.sh` restarts them), `.env` holds
+the live `DATABASE_URL` (`newshaiya`), `PG_CONTAINER`, `EDITOR_EXPORT_FILE` and more, `config/game.toml` is the live server's file, and
+ports 30800, 30810 and 30890 are taken by the live servers. Hence:
+
+- **Never run the checkout's `tools/setup.sh`, `tools/fetch-release.sh`, `tools/game-server.sh`, `tools/login-server.sh`,
+  `tools/data-editor.sh`, `tools/dbconn.sh` or `tools/dbconn.py`.** Each resolves the checkout as its root, reads its `.env`, and runs or
+  installs into `target/release/`: `fetch-release.sh` installs the tarball's binaries into `$root/target/release/` even with `--keep`
+  (lines 39-45); `dbconn.py` loads `ROOT/.env` for every variable not set (lines 27-45), so the live `PG_CONTAINER` makes its `auto` mode
+  run `psql` inside the live container, whatever `env -i` cleared.
+- **Its own network.** The drill runs in a docker network of its own (`afterglow-drill`) with **no published ports**: a throwaway
+  `postgres:16` container (`drill-db`) and one Debian container (`drill-run`, the same Debian release as the host, so that binaries built
+  on the host run) that holds the binaries and runs the servers and the bot. Inside it the servers use **30800 and 30810**, because the
+  client and the bot always connect to the game server on 30810 (`bot/src/login.rs:15`, `GAME_PORT`; the login server sends an address
+  only, `login-server/src/backend.rs:15`): a drill game server on another port would be unreachable, and a bot on the host would reach the
+  live one. A5 needs such an image anyway; A3 may build the first version of it.
+- **The drill folder** is outside the checkout (`/tmp/afterglow-drill-<pid>/`), because `dotenvy` looks for `.env` in the working folder
+  and its parents, and the servers read `config/game.toml` from the working folder. It holds the two sets of binaries, the drill's own
+  `.env` (only `DATABASE_URL=postgres://…@drill-db/…`) and its own `config/game.toml`, and is mounted into `drill-run`. Every command
+  inside runs with a clean environment (`env -i PATH=… HOME=… DATABASE_URL=…`; the live `.env` also sets `EDITOR_EXPORT_FILE`, which would
+  make the drill's data editor write the operator's export file).
+- **The 0.3.0 binaries**: download `shaiya-afterglow-v0.3.0-linux-x86_64.tar.gz` and its `.sha256` by hand with `curl` from
+  `https://github.com/byyako/shaiya-afterglow/releases/download/v0.3.0/` into the drill folder, `sha256sum -c`, untar there. (Or run a
+  copy of `fetch-release.sh` placed under `<drill>/tools/`, so that its root is the drill folder.)
+- **This build's binaries**: `CARGO_TARGET_DIR=<drill>/target cargo build --release --workspace` as the one cargo command running on the box
+  (free memory at least 2 GB first), or a copy of a build the maintainer made. Never a plain `cargo build --release` in the checkout,
+  whose `target/release/` is the live game.
+- **No `data-editor serve`** in the drill (the live one holds 30890 on the host; inside the network it is not needed either).
+- **The guard.** The drill script starts by checking, and refuses to go on otherwise: its working folder is the drill folder;
+  `DATABASE_URL`'s host is `drill-db`; `PG_CONTAINER` and `GAME_CONFIG` are unset or point inside the drill; `docker ps` shows the drill's
+  containers on the drill network with no published ports. It prints these before step 1.
 
 ### 8.2 The steps
 
-1. **Make the 0.3.0 database.** v0.3.0's `data-editor` (it migrates to 0035 at its connect). Game data: copy `defs`, `world`,
-   `original_defs`, `original_world` and `content.imports` from the test database when it has them (check first with a read-only query
-   on `TEST_DATABASE_URL`); otherwise import from the operator's original files with v0.3.0's importers pointed at the scratch URL.
-2. **Fill it as an operator of 0.3.0 would.** v0.3.0's `servers add`, `create_account` (two accounts); its game server started on the
-   drill ports, and this build's `bot` (a client, the protocol is the same) entering, moving, picking up an item, putting gold in the
-   warehouse and leaving, so the player tables hold real rows; v0.3.0's `data-editor ext install` of `kill-boost` and of a scripted
-   extension (`welcome`) from the v0.3.0 tarball, one data editor edit (a drop chance), one setting override (`market_maps`), one rule
-   value, one script value; a `config/game.toml` with three settings, one `[rules.*]` and one `[ext.*]` table. Stop the servers.
-3. **Back up.** `pg_dump -Fc` of the scratch database (the downgrade's restore point) and a row count and `md5` per table
-   (`data-editor content hashes`, plus the `public` tables).
-4. **Upgrade.** Stop nothing else; start this build's `data-editor content status` (migrates to the last migration), then
-   `game-server config` (resolves the 0.3.0 file and layers: renamed settings warn, nothing fails), then the game and login servers on the
-   drill ports.
-5. **Check.** `_sqlx_migrations` holds every migration, all `success`, with the checksums of the files; the `public` row counts and hashes
-   equal step 3's except tables a migration changed; `data-editor content check` names no row changed by hand; `ext list` shows both
-   extensions (marked `needs server …` only if their range leaves this build out); the bot logs in with the same account, finds its
-   character, item and gold, and relogs; `console 1 reload` succeeds and `scripts` shows `welcome` running.
+1. **Make the 0.3.0 database.** Start `drill-db`; v0.3.0's `data-editor content status` migrates it to 0035. Game data: copy `defs`,
+   `world`, `original_defs`, `original_world` and `content.imports` **from the test database only** (`pg_dump` with the explicit
+   `TEST_DATABASE_URL` from a clean shell, restored into `drill-db`; check first with a read-only query that the test database has them).
+   If it does not, **stop and report** (an M item: the maintainer provides an import or allows one); the drill runs no importer.
+2. **Fill it as an operator of 0.3.0 would**, inside `drill-run`: v0.3.0's `servers add 1 drill 127.0.0.1`, `create_account` (one GM
+   account); v0.3.0's login and game servers started on 30800 and 30810; this build's `bot seed --count 2` (it writes accounts, factions, characters with their
+   starting items, skills and quick slots straight into the database: tables unchanged since 0.3.0, 0036 only adds `character_pets`), and
+   `bot probe 127.0.0.1:30800 <user> <password> 1 create <name>` for one more character through the servers (a client: the protocol is the
+   same); then, with the servers stopped, SQL on the drill URL gives the characters an item in the bags, an item and gold in the
+   warehouse, a friend, a quest row and a guild. The bot cannot pick up items or use the warehouse yet (those are A7's scenarios). Then
+   v0.3.0's `data-editor ext install` of `kill-boost` and of the scripted `welcome` from the v0.3.0 tarball's `extensions/`, one edit (a
+   drop chance, `draft add set mob_drop 2/1 droprate …`, `apply-draft`), one setting override (`market_maps`), one rule value, one script
+   value (`content.script_values` by SQL); a drill `config/game.toml` with three settings (one of them `log`, if D4 is taken), one
+   `[rules.*]` and one `[ext.welcome]` table. Start and stop the game server once more so that it has read everything.
+3. **Back up.** `pg_dump -Fc` of the drill database (the downgrade's restore point) and a row count and `md5` per table (`data-editor
+   content hashes`, plus the `public` tables).
+4. **Upgrade.** This build's `data-editor content status` (migrates to the last migration), then `game-server config` (resolves the 0.3.0
+   file and layers: renamed settings warn, nothing fails), then the login and game servers.
+5. **Check**, which also proves that 0.3.0's saved formats (section 4.8) still read: `_sqlx_migrations` holds every migration, all
+   successful, with the files' checksums; the `public` row counts and hashes equal step 3's except tables a migration changed;
+   `data-editor content check` names no row changed by hand; `ext list` and `ext show` read both manifests; `game-server config` and
+   `game-server rules` show the extension's and the editor's layers; `data-editor history`, `show` and `export` read the edit; `bot probe`
+   logs in with the same accounts and lists the characters; SQL finds the items, the gold, the friend, the guild; `console 1 reload`
+   succeeds and `console 1 scripts` shows `welcome` running with its stored value.
 6. **The downgrade.** Start v0.3.0's `data-editor` against the upgraded database: it is expected to refuse (sqlx refuses a database with
-   migrations it does not have, its default); record the message. Restore step 3's dump into a second scratch database and start v0.3.0's
+   migrations it does not have, its default); record the message. Restore step 3's dump into a second drill database and start v0.3.0's
    game server on it: it works. That is the downgrade: restore the backup taken before the upgrade.
-7. **Clean up.** Stop the drill's servers, drop the scratch databases (or remove the container), delete the drill folder.
+7. **Clean up.** Stop the drill's servers, remove both containers and the network, delete the drill folder.
+
+**The setup's upgrade step.** The plan's row for A3 says "the migrations and the setup's upgrade step". From 0.3.0 nothing that
+`tools/setup.sh` does is needed: it imports nothing new (the imports are recorded and skipped), installs no extension unless told, and
+keeps `config/game.toml`; the migrations do the rest. So `docs/server/upgrade.md` says "running `tools/setup.sh` again is not needed from
+0.3.0, and does no harm", and the drill proves the first half with step 5's clean `content check`. Drilling a re-run of `setup.sh` itself
+would need docker inside the drill (it starts PostgreSQL through `compose.yaml`) and its own `PG_CONTAINER`, `PG_VOLUME`, `PG_PORT` and
+`COMPOSE_PROJECT_NAME` in a separate git worktree: that belongs to A5's container drill, if the maintainer wants it (D22).
 
 ### 8.3 What `docs/server/upgrade.md` says
 
-The order (back up the `public`, `edits`, `content` schemas and the game data; stop the game server, then the login server; install
+The order (back up the `public`, `edits` and `content` schemas and the game data; stop the game server, then the login server; install
 **all** the binaries together, since each one migrates at start and an older one refuses a newer database; start the login server, then
-the game server); what the first start prints (renamed settings, extensions written for another server version); the upgrade from 0.3.0
-step by step as the drill ran it; and the downgrade (restore, nothing else).
+the game server); what the first start prints (renamed settings, extensions written for another server version); that re-running the setup
+is not needed from 0.3.0; the upgrade from 0.3.0 step by step as the drill ran it; and the downgrade (restore, nothing else).
 
 ### 8.4 Risks
 
 | risk | answer |
 |---|---|
-| A drill binary reads the live `.env` or `config/game.toml` | Clean environment and the drill folder as working directory (8.1); the script prints `pwd` and `DATABASE_URL`'s database name before step 1 and stops unless the name is the scratch one |
-| The box's memory (7.6 GB, the game running) | No build if the release downloads; one drill server pair; the container fallback only when needed |
-| Game data for the scratch database | Copied from the test database, else imported; the drill says which |
-| The extensions of 0.3.0 have no `server` range | They load (nothing is checked without the key); the drill installs them from the v0.3.0 tarball, not from `../shaiya-afterglow-extensions` |
+| A drill tool or binary reads the live `.env`, `config/game.toml`, `target/release` or container | 8.1's rules: no checkout tool, the drill folder outside the checkout, a clean environment, the guard |
+| A drill client reaches the live server | Everything runs inside the drill network, nothing published, the bot inside `drill-run` |
+| The box's memory (7.6 GB, the game running) | One PostgreSQL container, one server pair, the build (if any) alone; `free -m` at least 2 GB before each step |
+| Game data for the drill database | From the test database only, else stop and report |
+| This build's `bot seed` against a 0.3.0 schema | It writes `accounts`, `account_factions`, `characters`, `character_items`, `character_skills`, `character_quick_slots` (`bot/src/seed.rs:601-732`), unchanged since 0.3.0; if it fails, the characters are made only through `bot probe … create` |
+| Host-built binaries in the container | The container uses the host's Debian release; else build inside it |
 
 ## 9. The maintainer's decisions (M6)
 
@@ -493,19 +633,29 @@ step by step as the drill ran it; and the downgrade (restore, nothing else).
 |---|---|---|
 | D1 | **What a frozen setting means.** The name read for all of 1.x; the default kept, except corrected to the original's documented value as a game-behaviour fix with a changelog line; ranges may widen, never narrow; the kind kept; `game-server config` keeps its subcommands and the `name = value  # layer` line | Yes, as section 1 |
 | D2 | **The deprecation period** of a renamed name | The old name works, with a warning, for all of 1.x; removed no earlier than 2.0 |
-| D3 | `stats_every` → `stats_secs` (never released) | Yes, before the 0.4.0 tag, no alias |
+| D3 | `stats_every` → `stats_secs` (never released) | Yes, before the 0.4.0 tag, with `stats_every` still read with the warning (the box's own docs and possibly its file use it) |
 | D4 | `log` → `game_log` | Yes, `log` read with the warning |
 | D5 | `market_maps` → `personal_shop_maps` (and its rule `setting.personal_shop_maps`) | Yes, `market_maps` read with the warning |
 | D6 | The login server's per-address lockout trio (`LOGIN_FAILURE_LIMIT`, `LOGIN_FAILURE_WINDOW_SECS`, `LOGIN_LOCKOUT_SECS`) | Keep the names |
-| D7 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` (read silently today) | Remove at 1.0 with a "Removed" changelog line; keep reading the old export format name |
+| D7 | `NEWSHAIYA_PASSWORD`, `NEWSHAIYA_PSQL` (read silently today; renamed in 0.2.0) | Remove at 1.0 with a "Removed" changelog line; keep reading the old export format name |
 | D8 | `kill_boost_skills` and `ranking_times` | Keep both, frozen; reword `ranking_times`'s doc line |
-| D9 | **The schema** of `public`, `content`, `edits` | Released migration files byte-frozen; the schema additive-only in 1.x (no drop, rename or narrowing) |
-| D10 | **The imported schemas** (`defs`, `world`, `original_*`, `client`) | Not frozen as files (a change is an upgrade step with a re-import, in the changelog); the column names of `defs.items`, `defs.skills`, `defs.mob_items` frozen, since `rows.toml` and the edits name them |
+| D9 | **The schema** of `public`, `content`, `edits` | Released migration files byte-frozen; the schema additive-only in 1.x (no drop, rename or narrowing of a column, constraint, index or sequence) |
+| D10 | **The imported schemas** (`defs`, `world`, `original_*`, `client`) | Not frozen as files (a change is an upgrade step with a re-import, in the changelog); the column names that `rows.toml` (`defs.items`, `defs.skills`, `defs.mob_items`) and the data editor's targets (D19) name are frozen |
 | D11 | **The pets' parts in the core** (effects `capture`, `pet_egg`; rule points `capture`, `pet`; `[ids] monsters`; `[[monster_look]]`; `character_pets`), although pets are not core | Freeze them with the rest: the `pets` extension already depends on them, and an "experimental" corner would weaken the promise |
 | D12 | The script point name `pvp_death` | Keep |
 | D13 | **Not frozen:** the default refusal texts (`rules/parse.rs:92-104`), the `stats` line's fields, the sandbox's limits | Not frozen; the limits may rise, never fall |
 | D14 | **The extensions' `server` range after 1.0.** All ten manifests of `../shaiya-afterglow-extensions` say `server = ">=0.4.0, <0.5.0"`, so `ext check`, `install` and `upgrade` will refuse every one of them on 1.0.0 | Extensions written for the frozen API say `>=1.0.0, <2.0.0`; the extensions repository publishes a release with those ranges together with the 1.0.0 tag (an M1 follow-up) |
-| D15 | **Operator commands** (the binaries' subcommands, `console` words, the data editor's target names) | Freeze the commands the README and `docs/server/deploy.md` teach (names and arguments), not their output |
+| D15 | **Operator commands** (section 4.9: `tools/setup.sh` and its flags, the three run scripts, `fetch-release.sh`, `restore_backups.sh`, `patch_client_ip.py`, `game-server`, `data-editor`, `servers`, `create_account`, `mall`, the console words) | Freeze their names and arguments (additions allowed), checked by `stability_commands_match_the_snapshot`; not their output. Not frozen: the `bot` command line and the data editor's HTTP API |
 | D16 | **The edits export file** (`shaiya-afterglow-edits`, version 1) | 1.x reads every version-1 file |
 | D17 | Unknown `LOGIN_…`/`EDITOR_…` variables | A warning at start, not a stop |
 | D18 | **The defaults that differ from the original** (`check_ip`, `smooth_chase`, `mini_game`, `kick_notice_secs`, `handshake_wait_secs`, the audit limits `max_per_ip`, `connects_per_minute`, `write_timeout_secs`, `outbox_limit`, `chat_per_sec`, `packets_per_sec`, and the `LOGIN_` limits) | Freeze them as they are; each is in `docs/server/deviations.md` |
+| D19 | **The data editor's edit vocabulary** (section 4.7: the 12 targets, their key formats, their fields) | Frozen: an operator's edits are kept by these names and replayed after every import; additions allowed |
+| D20 | **The client patch ledger** (`content.client_patches`, `content.client_patch_files`; patch numbers from 109) | The ledger frozen as data (1.x reads it, a number is never reused, numbering continues); `tools/sdata/client_patch.py` itself not frozen (a developer's tool) |
+| D21 | **The save formats inside the database** (section 4.8) | Frozen for reading: every row a 1.0 server wrote stays readable by 1.x; a format may gain fields, never lose or change one |
+| D22 | **The setup's upgrade step** | Not part of the upgrade from 0.3.0 (8.2); a re-run of `setup.sh` on an existing install is drilled in A5's container, if wanted |
+
+### 9.1 For the maintainer to do (not decisions)
+
+- After A2, if D3, D4 or D5 is taken: rename `stats_every`, `log` and `market_maps` in the box's own `config/game.toml` (and in the data
+  editor's overrides, if any); until then the server starts and warns. No agent edits that file.
+- With the 1.0.0 tag: the extensions repository's release with the new `server` ranges (D14).
