@@ -1,6 +1,8 @@
 # Live tests: what one tester can do
 
-The 479 open items of `docs/testing/live-test-checklist.md` (490 with the 11 ticked; section 0, the smoke list, is drawn from them), sorted by who can test them. The checklist
+The items of sections 1 to 58 of `docs/testing/live-test-checklist.md`, sorted by who can test them (section 0, the smoke list, is drawn from
+them). The group counts below are those of this sort when the sections held 490 items with the 11 ticked; they hold 493 now. Sections 59
+to 66 are not in this sort yet; they are, with every other item (553 in all), in the A6 sort at the end of this page. The checklist
 page (`tools/checklist-server.sh`) reads this file: it filters by group and sitting, and lists any open item missing from it. Item numbers
 count the `- [ ]` and `- [x]` lines from the top of each section, ticked ones included (the checklist page shows them in the same order).
 
@@ -140,8 +142,8 @@ section (it reads only "Every section" and the sittings above). The bot scenario
 
 | class | meaning | items |
 |---|---|---|
-| **B**, bot-checkable | what the item asks is the server's answer and what it stores: a bot (`crates/bot/`, a protocol-level client) can drive it against a test server started on `TEST_DATABASE_URL` and the answer packets and database rows prove it. Also the few "no eyes" checks that are a shell step, not a bot (marked "drill", 4 of them) | 392 |
-| **T**, covered by test | the same, and an integration test (`crates/*/tests/`) already drives those packets and asserts the result; the test is named | 100 |
+| **B**, bot-checkable | what the item asks is the server's answer and what it stores: a bot (`crates/bot/`, a protocol-level client) can drive it against a test server started on `TEST_DATABASE_URL` and the answer packets and database rows prove it. Also the few "no eyes" checks that are a shell step, not a bot (marked "drill", 4 of them) | 397 |
+| **T**, covered by test | the same, and an integration test (`crates/*/tests/`) already drives those packets and asserts the result; the test is named | 95 |
 | **C**, client-only | the item asks what the client draws, plays, prints, lets you type or sends by itself; where a test or a bot proves the server half, the row says which, so the live test only looks | 60 |
 | **X**, not testable | not built | 1 |
 
@@ -155,16 +157,23 @@ How the rows were decided:
   ("partly").
 - **Unit tests** (`crates/game-server/src/zone/tests.rs` and the modules' own) are named as support ("unit") but do not make an item T:
   they drive the zone without the socket, the dispatch and the real data.
-- **Eyes.** "Eyes:" names the part of a B or T item that only the client shows. Those parts are not a reason to walk the item unless
-  the maintainer decides so (`docs/plans/bot-scenarios.md` section 8); the C items are the live test's list.
+- **Eyes.** "Eyes:" names the part of a B or T item that only the client shows. As `docs/plans/1.0.0.md` section 8 decided ("what needs
+  eyes is listed for live testing"), those parts are listed for the live test with the C items, to be seen in passing
+  (`docs/plans/bot-scenarios.md` section 6).
+- **Server halves of C items.** Where a C row says a scenario proves the server half (for example "S8's"), that scenario declares the
+  C item as a server half; it does not make the item done, and until the scenario is built the half is unproven
+  (`docs/plans/bot-scenarios.md` section 6 lists which).
 - **Ticked items** are sorted too (marked "ticked"); their result stays as it is.
 
 **What the bot has today** (`crates/bot/src/`): the login through the login server (key exchange, `0xA102`, the list, `0xA202`), the
 game handshake and character screen, entering the world with the account's first character, its own position, HP, MP and SP, speeds
 and skill list, the players in view (`0x0201`, `0x0202`, `0x0303`, `0x051D`, steps, `0x020B`), attacks and skills on players (`0x0502`,
-`0x0511`), deaths and rebirth (`0x0504`, `0x0553`, `0x0551`), sitting and leaving (`0x0506`, `0x0107`), the counters and the report, and
+`0x0511`), the hits it takes from area skills and monsters (`0x0513`, `0x0605`: the `AreaHit` and `MobHit` events; it does not keep the
+monsters themselves), a monster shape only as far as it clears a player's hidden flag (`0x0524`), deaths and rebirth (`0x0504`, `0x0553`, `0x0551`), sitting and leaving (`0x0506`, `0x0107`), the counters and the report, and
 `bot seed` (level-60 PvP characters). Its tests start an in-process login and game server on the test database
-(`crates/bot/tests/swarm.rs`, `two_bots_log_in_through_a_login_server_to_a_game_server_on_the_same_database`).
+(`crates/bot/tests/swarm.rs`, `two_bots_log_in_through_a_login_server_to_a_game_server_on_the_same_database`), but that game server
+has the small test world, a game log in memory and none of the background tasks: the real start-up is in the game server's `main.rs`
+and has to become a library function first (`docs/plans/bot-scenarios.md` section 7, part A7.0).
 
 **What it lacks**, the words in the last column (every B row also needs the scenario harness and its fixtures,
 `docs/plans/bot-scenarios.md` section 3, so they are not repeated):
@@ -172,15 +181,15 @@ and skill list, the players in view (`0x0201`, `0x0202`, `0x0303`, `0x051D`, ste
 | word | the bot needs |
 |---|---|
 | self | its own money, experience, level, points, bags and warehouse from the burst (`0x0105`, `0x0106`, `0x0711`) and their changes (`0x0213`, `0x0207`, `0x0508`, `0x051E`, `0x050B`, `0x0208`, `0x0204`, `0x0205`, `0x0206`) |
-| mobs | monsters in view (`0x0601`, `0x0602`, `0x0603`, `0x0606`, `0x0305`, `0x0605`, `0x060B`, `0x0607`), attacking one (`0x0503`), chasing it |
+| mobs | tracking the monsters in view (`0x0601`, `0x0602`, `0x0603`, `0x0606`, `0x0305`), their skills and debuffs on the bot (`0x060B`, `0x0607`), attacking one (`0x0503`), chasing it; a monster's blow on the bot (`0x0605`) it reads already |
 | ground | items on the ground (`0x0401`, `0x0402`) and picking up (`0x0205`) |
 | npc | NPCs in view (`0x0E01` to `0x0E05`) and their requests: shop (`0x0702`, `0x0703`), warehouse moves (`0x0204` with bank places), blacksmith (`0x0554`, `0x0801` to `0x0808`), gatekeeper (`0x020C`), portal (`0x020A`, `0x0227`), quests (`0x0901` to `0x0908`), the guild NPCs (`0x0D23` to `0x0D35`) |
 | items | using items (`0x050A`, `0x0557`, `0x0559`), buffs (`0x050D`, `0x050E`, `0x010A`), casts (`0x0221`, `0x0222`), mounts (`0x0216` to `0x021E`) |
-| skills | skills on monsters and on itself and its party (`0x0510`, `0x0511`, `0x0513`, `0x0516` to `0x0519`), shapes (`0x0524`), learning (`0x0209`) |
+| skills | skills on monsters and on itself and its party (`0x0510`, `0x0511`, `0x0516` to `0x0519`; area hits on the bot, `0x0513`, it reads already), the shape a player takes (`0x0524` kept as a look, not only as "not hidden"), learning (`0x0209`) |
 | pair | two or more bots in one scenario, one waiting for the other's packet: trade (`0x0Axx`), party (`0x0Bxx`), union (`0x0B0B` to `0x0B1A`, `0x0Cxx`), duel (`0x24xx`), guild (`0x0Dxx`), guild war (`0x25xx`), friends (`0x22xx`), personal shop (`0x23xx`), auction (`0x1Cxx`) |
 | chat | sending and reading chat (`0x1101` to `0x1112`, `0xF101` to `0xF10A`) |
 | staff | a staff bot's commands (`0xF6xx` to `0xFAxx`) and their answers (`0xF501`) |
-| tools | the operator tools against the test server: the `console` tool, `mall`, `data-editor` (draft, apply, undo, `ext`), a rules file and `reload` |
+| tools | the operator tools against the test server: the `console` tool, `mall`, `data-editor` (draft, apply, undo, `ext`), `game-server config`, a rules file and `reload`. Always the test build's own binaries in a cleared environment from a temporary directory, never `target/release` and never the repository's `.env` (`docs/plans/bot-scenarios.md` section 3.5). The rows that change `content`, `world`, `defs` or `edits` wait for decision 13 (`docs/plans/bot-scenarios.md` section 8): those schemas are shared by the whole test database, a scratch schema does not separate them |
 | restart | stopping and starting the test server on the same schema inside one scenario |
 | wait | a real wait (the minutes given), or a setting of the test server named in the row |
 | login | the login answers as values (the status byte), not only as an error text; two connections of one account |
@@ -466,7 +475,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 37.2 `/char off`, `/char on` | C | drawn or not; the server half: `staff_come_in_hidden_and_show_themselves_on_request` | |
 | 37.3 `/recallitem` | B | `0xF703` answered, the Apple's row gone, the player's bag place emptied | S10; staff |
 | 37.4 `/warning`, `/watch` | B | `/warning` is tested (`staff_come_in_hidden_and_show_themselves_on_request`); `0xFA08`: the answer with the map and position | S10; staff |
-| 37.5 `/stopon`, `/stopoff` | T | | `a_timed_move_ban_ends_by_itself_in_the_world` |
+| 37.5 `/stopon`, `/stopoff` | B | `0xFA0F` from the staff bot: the player's steps refused (`0x020B`) until the minute ends or `0xFA10` | S10; staff, pair. Partly `a_timed_move_ban_ends_by_itself_in_the_world` (the ban's end, put in through the zone's order queue, not as the staff packet, and no step checked) |
 | 37.6 `/amove` | B | `0xFA09`: the GM's `0x020B` at the player | S10; staff (the test covers `0xFA0A` only) |
 | 37.7 `/guildrank`, `/gmove`, `/guildpoint` | B | `0xFA14`, `0xFA12` into map 51 with `use_house` 1, `0xFA15`: the `guilds` rows | S10; staff. Storage: postgres `operator_commands_read_and_write_accounts_guilds_quests_and_events` |
 | 37.8 `/server off`, `/server on` | T | | `server_off_refuses_new_connections_until_on`. Eyes: fixes.dll sends `F707` |
@@ -480,7 +489,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 38.2 The fourth button | T | | `players_ask_the_staff_and_staff_take_and_answer_the_questions` |
 | 38.3 Four questions, the first three buttons | T | | `players_ask_the_staff_and_staff_take_and_answer_the_questions` |
 | 38.4 A taken question after a relog and a restart | T | | `a_staff_member_leaving_gives_its_question_back`; postgres `user_questions_are_stored_taken_answered_and_loaded_open` |
-| 38.5 `/event on`, `/event off` | T | | `staff_cure_players_on_their_map_and_not_the_ones_nobody_has` |
+| 38.5 `/event on`, `/event off` | B | `/event on`: the player's HP at its maximum (`0x0521`) and the whisper; `/event off` with a skill buff and an item buff on: the skill buff's `0x050E`, the item buff that survives death kept, the whisper | S10; staff, pair, items. Partly `staff_cure_players_on_their_map_and_not_the_ones_nobody_has` (the answers and whispers) |
 | 38.6 `/partysummon` with a party | B | `0xF90C`: both members `0x020B` to the spot | S10; staff, pair. Partly `staff_summon_players_to_a_spot` (no party) |
 | 38.7 `/gmnotice`, `/notice` | T | | `staff_notices_reach_who_they_name_and_repeat_until_stopped` |
 | 38.8 `/cnotice` | T | | `staff_notices_reach_who_they_name_and_repeat_until_stopped` |
@@ -500,7 +509,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 39.7 A member on another map | B | no 27/2 from ten or more kills | S9; pair, mobs |
 | 39.8 A quest-starting item | B | monster 108's 27/248 drops for a bot with no quest; any bot may take it | S9; mobs, ground |
 | 39.9 The id counter after a restart (ticked) | T | | postgres `the_monster_id_counter_is_kept_per_server` |
-| 39.10 Sequence items | B | forced on the test server: the counter set just below 16,001 before the start; the next monster's drop has the sequence item, taken with `0x0205` | S9; mobs, ground, restart (group D until now: a bot can force it) |
+| 39.10 Sequence items | B | forced on the test server: the monster id counter placed (through the context in memory, or before the start allowing for the start-up spawns on all 68 maps) so that within N spawns an object id that is a multiple of a sequence group's sequence lands on a monster near the bot whose level tens have a non-zero grade in that group; the bot watches the object ids of `0x0601`, kills that monster, and its drop has the sequence item, taken with `0x0205`; the id and the grade are the evidence (`drops.rs`, `sequence_item`) | S9; mobs, ground (group D until now: a bot can force it) |
 | 39.11 No errors | B | the captured log | S9 |
 | 40.1 Outside map 42 | T | | `the_auction_house_registers_sells_and_pays_out` |
 | 40.2 Registering, the fee | T | | `the_auction_house_registers_sells_and_pays_out` |
@@ -512,7 +521,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 40.8 Buy now | T | | `the_auction_house_registers_sells_and_pays_out` |
 | 40.9 Collecting | T | | `the_auction_house_registers_sells_and_pays_out` |
 | 40.10 Cancel | B | `0x1C09` with a bid on it: the item to collect (7119), the deposit kept; the bidder's 7134 and its bid to collect | S13; pair |
-| 40.11 The end of an auction | B | with `market_auctions` end times moved into the past on the test schema: within a minute 7131, 7133, 7130 and the rows (no 7-hour wait) | S13; pair |
+| 40.11 The end of an auction | B | with `market_auctions` end times moved into the past on the test schema and the server restarted (the auction house is loaded into memory at start, `load_market`): within a minute 7131, 7133, 7130 and the rows (no 7-hour wait) | S13; pair, restart |
 | 40.12 The interest list | B | `0x1C15` to `0x1C17`: 7125 up to 10, twice 7127, an 11th 7128, a sold one 7126, remove, clear 7129 | S13; pair |
 | 40.13 After a restart | B | the auctions, the items and gold to collect, the interest list | S13; restart. Storage: postgres `the_market_moves_items_and_gold_between_bags_auctions_and_rows` |
 | 40.14 `/auctionsearch` | B | `0xFA1A` on map 42: the list; off map 42: the failure | S13; staff |
@@ -528,7 +537,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 41.7 `/town` | T | | `town_moves_to_the_bind_position_after_standing_still` |
 | 41.8 Another player's equipment | T | | `equipment_vg_and_the_priest`; unit `equipment_is_shown_to_the_same_country_only_and_never_for_staff`. Eyes: the window |
 | 41.9 The link window's price, VG | B | `0x0555` with the VG; the link's gold delta; after `/set` VG 1000 it is 100 lower | S8; staff, npc. Eyes: the price shown |
-| 41.10 The Name Change Stone | T | | `the_name_change_stone_allows_one_rename_at_the_character_screen`; postgres `renames_are_allowed_by_the_stone_and_made_with_the_old_name_kept`. The guild and friend lists: S12 |
+| 41.10 The Name Change Stone | B | the guild's member list (`0x0D0D` to `0x0D0E`) and the friend's list (`0x2201`) with the new name after the relogs | S12; pair. Partly `the_name_change_stone_allows_one_rename_at_the_character_screen` and postgres `renames_are_allowed_by_the_stone_and_made_with_the_old_name_kept` (the stone, the rename, `character_renames`) |
 | 41.11 The Priest | T | | `equipment_vg_and_the_priest`. Eyes: whether an NPC menu offers it |
 | 41.12 `0x0559` kinds 1 and 2 | T | | `item_skills_hit_only_what_may_be_attacked_within_range` (the test sends what no US item makes the client send) |
 | 41.13 No errors | B | the captured log | S10 |
@@ -560,7 +569,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 44.9 The billing storage | T | | `premium_and_the_billing_storage`. Eyes: the teller's menu entry |
 | 44.10 Premium 2 | B | `0x0207` 1.5 times (2 with a stone), quality unchanged, slot 120 and up, the link rate 1.5 times (statistics) | S11; mobs, items, npc |
 | 44.11 Premium 1 | T | | `premium_and_the_billing_storage` |
-| 44.12 Premium taken away | B | `mall premium <user> 0` against the test schema, relog: no premium in `0xB103`, experience as usual, slot 120 and up refused | S11; tools, npc |
+| 44.12 Premium taken away | B | the test build's `mall premium <user> 0` against the scratch schema (section 3.5 of the spec), relog: no premium in `0xB103`, experience as usual, slot 120 and up refused | S11; tools, npc |
 | 44.13 The log lines | B | "item mall purchase", "item mall gift", "storage item taken", no errors | S11 |
 | 45.1 Normal running is never put back | C | the real client's own pacing on foot and mounted (the bots' runs say nothing of it) | |
 | 45.2 After a portal, a gatekeeper, `/town`, a Return | B | steps at full speed (5 a second, 35 at most) right after each: no `0x020B` | S7; npc, items |
@@ -627,7 +636,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 51.9 `.kick` | B | by char, user, userid, charid: the bot's connection closed, the character saved where it stood; an unknown one: not found | S11; staff |
 | 51.10 `.zones`, `.map`, `.allout` | B | the counts; `.allout` closes every bot, the server goes on | S11; staff |
 | 51.11 `.quit` | T | | `restart_counts_down_like_quit_and_cancel_ends_either`, `a_level_one_gm_types_console_commands_with_a_dot` |
-| 51.12 The `console` tool | B | against the test server: `info`; a server id that does not exist: "no answer"; `exp -1`: the usage | S11; tools |
+| 51.12 The `console` tool | B | the test build's `console` against the test server: `info`; a server id that does not exist: "no answer"; `exp -1`: the usage | S11; tools |
 | 51.13 A level-5 GM's `.info` | T | | `a_higher_level_gms_dot_line_is_ordinary_chat` |
 | 51.14 Kill Boost with patch 109 | C | the names, the icon, the texts; the 2, 5 and 10 times are S5's with the stones | |
 | 52.1 The gambling NPC | C | drawn with its model and name, the table selector | |
@@ -646,13 +655,13 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 52.14 The rows 190 to 194 | B | 194 per guess, level and experience 0; 190 to 193 are tested | S16; npc. Partly `a_player_gambles_at_a_table_stands_up_and_enters_the_zone_again` |
 | 52.15 The log lines | B | "sat at a gambling table", "stood up from a gambling table", no errors | S16 |
 | 53.1 The page | C | map 2 drawn with its layers, the drop list; the API: data-editor `maps_and_one_map_with_everything_on_it`, `monsters_grades_items_and_the_one_item_helper` | |
-| 53.2 An edited drop in game | B | `data-editor draft add` for monster 200's entry 1, `apply-draft -m`, console `reload`: the next kills drop it; undo and reload: gone | S11; tools, mobs, ground. Game side: `reload_puts_new_drops_in_force_and_a_failed_one_changes_nothing` |
-| 53.3 A monster's stats live | B | `defense` or `attack1` edited, reload: a standing monster's blows and the bot's damage change; HP only for new spawns | S11; tools, mobs. Game side: `reload_puts_a_new_attack_in_force` |
-| 53.4 A moved spawn area | B | moved and applied, restart: the monsters' `0x0601` in the new place | S11; tools, restart, mobs |
-| 53.5 A new spawn area | B | added with a monster, restart: there; removed, restart: gone | S11; tools, restart, mobs. Storage: data-editor postgres `spawn_areas_can_be_added_removed_and_brought_back` |
-| 53.6 A portal's destination | B | `to_map` and the spot changed, restart: the portal takes the bot there; undo | S11; tools, restart, npc |
-| 53.7 An obelisk guard count | B | the group's `count`, restart: that many guards for a neutral obelisk | S11; tools, restart, mobs |
-| 53.8 The one-item helper | B | applied and reloaded: only that monster drops the item | S11; tools, mobs, ground. API: data-editor `monsters_grades_items_and_the_one_item_helper` |
+| 53.2 An edited drop in game | B | `data-editor draft add` for monster 200's entry 1, `apply-draft -m`, console `reload`: the next kills drop it; undo and reload: gone | S11; tools, mobs, ground. Game side: `reload_puts_new_drops_in_force_and_a_failed_one_changes_nothing` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.3 A monster's stats live | B | `defense` or `attack1` edited, reload: a standing monster's blows and the bot's damage change; HP only for new spawns | S11; tools, mobs. Game side: `reload_puts_a_new_attack_in_force` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.4 A moved spawn area | B | moved and applied, restart: the monsters' `0x0601` in the new place | S11; tools, restart, mobs Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.5 A new spawn area | B | added with a monster, restart: there; removed, restart: gone | S11; tools, restart, mobs. Storage: data-editor postgres `spawn_areas_can_be_added_removed_and_brought_back` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.6 A portal's destination | B | `to_map` and the spot changed, restart: the portal takes the bot there; undo | S11; tools, restart, npc Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.7 An obelisk guard count | B | the group's `count`, restart: that many guards for a neutral obelisk | S11; tools, restart, mobs Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
+| 53.8 The one-item helper | B | applied and reloaded: only that monster drops the item | S11; tools, mobs, ground. API: data-editor `monsters_grades_items_and_the_one_item_helper` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
 | 53.9 A background picture | C | the picture under the areas, the slider | |
 | 53.10 Refusals, History, Undo | T | | data-editor `the_draft_apply_history_and_undo_round_trip`, `bad_lines_never_reach_the_draft`, `undo_reverses_a_change_set_and_is_refused_after_a_later_change`. Eyes: the page's wording |
 | 54.1 Chat with a zero byte | B | `<<005c01`, a zero, `hello`: no `0x1101` to the other bot; `<<005c01hello` relayed; plain text and the other kinds work | S16; pair, chat (the bot sends what the client cannot). Related: `two_players_see_each_other` |
@@ -668,7 +677,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 55.10 A stuck player in a busy place | B | one bot stops reading in the auction house; the others' bids, collects, guild bank and shop actions answered in time | S16; pair (three) |
 | 56.1 A normal trade | T | | `two_players_trade_items_and_money` |
 | 56.2 A trade and a duel exclude each other | T | | `a_trade_cannot_open_inside_a_stakes_window_nor_a_duel_inside_a_trade`; unit `a_personal_shop_excludes_a_duel` |
-| 56.3 A staked item moved | T | | `staking_an_item_and_moving_it_closes_the_stakes_window_and_nothing_is_taken` (sold, dropped or used: S4) |
+| 56.3 A staked item moved | B | a staked item sold (`0x0703`), dropped (`0x0401`) or used (`0x050A`): `0x2408` to both, then ready takes nothing from either bag | S4; pair, npc, ground, items. Partly `staking_an_item_and_moving_it_closes_the_stakes_window_and_nothing_is_taken` (moved) |
 | 56.4 The dead and trades | T | | `a_dead_player_neither_asks_for_a_trade_nor_answers_one` |
 | 56.5 A duel end to end | B | as S4's 23.3 to 23.9 | S4; pair. Unit `a_duel_is_asked_answered_staked_and_fought` |
 | 56.6 Leaving during a duel | T | | `stakes_leave_with_their_owner_in_one_save_or_all_on_the_ground` |
@@ -678,24 +687,24 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 56.10 Etin and the house | B | at the house NPC: every Etin item handed in (`guilds.etin`), special 0 kept; a guildless bot loses nothing; the house bought once | S12; npc. Storage: postgres and store_memory `an_etin_return_and_the_house_purchase_are_each_one_transaction_for_a_member_and_the_master` |
 | 56.11 Disbanding with a bank item | B | refused, also when the item came in after the vote began | S12; pair, npc |
 | 56.12 A founder frozen at the last yes | B | the founder's bot stops reading (or leaves); within 30 s another guild action works for the others | S12; pair (three) |
-| 56.13 An auction past its end | B | `market_auctions` end time past, before the end pass: bid and buy-now refused (closed) | S13; pair |
+| 56.13 An auction past its end | B | `market_auctions` end time past and the server restarted (the market is read at start), then before the end pass: bid and buy-now refused (closed) | S13; pair, restart |
 | 56.14 A reward choice | B | the chosen reward given (10.5) | S9; npc |
 | 56.15 Two gifts at once | T | | postgres `gifts_between_the_same_two_accounts_at_once_do_not_deadlock` |
 | 56.16 The database away for seconds | B | drill (A5's container: its database stopped while bots chat and change friends and ranks): "a queued database write failed; trying again", the writes made afterwards; a clean stop writes the queue | S17. Related: `a_value_a_command_set_is_read_after_a_relog`, `shutting_down_saves_players_and_closes_every_connection` |
 | 57.1 The login guard | T | | login_flow `five_wrong_passwords_wait_that_address_out_for_that_account_only`, `an_account_is_blocked_from_every_address_after_enough_wrong_passwords` |
 | 57.2 Four wrong, then right | T | | login_flow `wrong_password_and_unknown_user_look_the_same_and_allow_retry` |
-| 57.3 Password lengths | C | the real client and a 16-character password; the server reads 16 (login_flow `a_password_is_read_to_sixteen_characters_and_a_username_to_twelve`, `a_sixteen_character_password_with_no_zero_after_it_is_read_whole`); `create_account`'s lengths are a shell check (S17) | |
-| 57.4 The data editor's address | B | drill (A5's container or a test port): bound to 127.0.0.1, `Host: evil.example` 403, the status answered | S17 |
-| 57.5 The checklist page's Host check | B | drill: a checklist server on a test port answers 403 to `Host: evil.example` and the page by an address | S17 |
+| 57.3 Password lengths | C | the real client and a 16-character password; the server reads 16 (login_flow `a_password_is_read_to_sixteen_characters_and_a_username_to_twelve`, `a_sixteen_character_password_with_no_zero_after_it_is_read_whole`); `create_account`'s lengths are a drill in A5's container (S17's fifth step; it writes an account, so never on the dev box) | |
+| 57.4 The data editor's address | B | drill (A5's container only: a data editor started on the dev box reads `.env` and so the game's database): bound to 127.0.0.1, `Host: evil.example` 403, the status answered | S17 |
+| 57.5 The checklist page's Host check | B | drill: a checklist server on a test port with a scratch `--results` file (never `logs/live-test-results.json`) answers 403 to `Host: evil.example` and the page by an address | S17 |
 | 57.6 A shop title with markup | T | | `a_shop_title_with_a_bad_colour_marker_or_a_control_byte_does_not_open_the_shop` |
 | 57.7 Heights | B | steps, `0x0220`, `/go` and `/summon` with heights near 10,000 accepted, past it refused | S10; staff, items |
-| 57.8 Console demotion | T | | `a_staff_member_moved_to_another_level_loses_the_console_at_once` |
+| 57.8 Console demotion | B | moved to 11 (a player): a player's `/request GM` afterwards sends it nothing and the `user_questions` row stays open for the staff; moved to another staff level instead, it still gets them | S10; staff, pair. Partly `a_staff_member_moved_to_another_level_loses_the_console_at_once` (the `.info` half) |
 | 57.9 The Lua monsters | B | the instance bosses' lines and summons (31.3, 31.4); no "Lua script did not load", no "instruction limit" | S15; mobs |
 | 57.10 A restart with a guild bank | B | no "guild bank count fix" error; `0x0D29` with the same items | S12; restart, npc |
 | 58.1 The stones as an extension | B | `0xF702` stones (100/212 to 214); each `0x050D` for an hour; a player kill counts 2, 5 and 10 times (`characters.kills`) | S5; staff, items, pair. Eyes (patch 109): the names |
-| 58.2 The extension off and on | B | `data-editor ext disable kill-boost`, restart: the buff works, a kill adds 1; enable, restart: 2 | S11; tools, restart, pair. CLI: data-editor `disable_and_enable_flip_the_flag_and_leave_the_rows`, `kill_boost_moves_from_its_setting_to_abilities_without_touching_defs_or_the_client_rows` |
+| 58.2 The extension off and on | B | `data-editor ext disable kill-boost`, restart: the buff works, a kill adds 1; enable, restart: 2 | S11; tools, restart, pair. CLI: data-editor `disable_and_enable_flip_the_flag_and_leave_the_rows`, `kill_boost_moves_from_its_setting_to_abilities_without_touching_defs_or_the_client_rows` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
 | 58.3 Settings from the file | B | from the test server's file: a guild by a party of two; the payouts and card chances; shops on 35, 36, 42 only; cross-faction trades on 42 only | S11; pair, npc (each check lives in its own scenario) |
-| 58.4 A setting through the data editor | B | `draft add set setting guild_party_size value 3`, apply, restart: `game-server config` names the layer; two cannot found a guild, three can; undo, restart | S11; tools, restart, pair (three). CLI: data-editor `a_setting_is_drafted_applied_and_taken_over_the_file_by_resolve` |
+| 58.4 A setting through the data editor | B | `draft add set setting guild_party_size value 3`, apply, restart: `game-server config` names the layer; two cannot found a guild, three can; undo, restart | S11; tools, restart, pair (three). CLI: data-editor `a_setting_is_drafted_applied_and_taken_over_the_file_by_resolve` Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
 | 59.1 No rules, nothing changed | B | trade chat below 10 silent, a shop off the market maps refused, cross-faction trades only on 42; `.rules` lists the three `setting.…` rules | S11; staff, chat, pair. Partly `deny_rules_for_trade_chat_and_a_personal_shop_whisper_their_message` |
 | 59.2 `level-gap` | B | attacks both ways refused, the whisper once in 10 s, skills and area skills skip the protected player; a duel across the gap works | S5; pair. Partly `a_rule_refuses_an_attack_and_the_server_says_why`; unit `level_gap_protects_both_ways`, `a_duel_and_a_guild_war_still_fight_across_the_gap_and_the_rules`, `an_area_skill_skips_a_protected_victim_and_hits_the_others` |
 | 59.3 A `deny attack` rule by the hour | B | refused with the message; areas, thorns and walls do not hit players; off the hours or on another map they do | S5; pair, skills. Unit `a_deny_attack_rule_refuses_on_its_map_only`, `thorns_and_fields_skip_a_protected_victim_even_after_the_owner_left` |
@@ -708,9 +717,9 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 60.3 `boss-rewards` | T | | `the_boss_rewards_extension_gives_each_player_near_a_boss_kill_its_reward` |
 | 60.4 `monster-madness` | T | | `the_monster_madness_extension_spawns_around_staff_and_stops` |
 | 60.5 A typo in a script | T | | data-editor `a_script_that_does_not_compile_or_load_refuses_check_and_install_naming_file_and_line`, `ext_scripts_replaces_the_scripts_and_refuses_everything_else`; `reload_swaps_scripts_and_a_broken_one_changes_nothing` |
-| 60.6 `.scripts`, `game-server config` | B | `.scripts` names the four with their state; `game-server config` lists the options and their layers | S11; staff, tools |
+| 60.6 `.scripts`, `game-server config` | B | `.scripts` names the four with their state; the test build's `game-server config` with a scratch `GAME_CONFIG` and no `.env` lists the options and their layers | S11; staff, tools |
 | 60.7 A failing script | T | | `a_failing_script_is_disabled_and_the_server_carries_on` |
-| 60.8 Stored values | B | `!streak` after a relog (tested in `a_value_a_command_set_is_read_after_a_relog`), after `ext disable` and `enable` with reloads; `ext remove` drops it (`content.script_values`) | S11; tools, chat |
+| 60.8 Stored values | B | `!streak` after a relog (tested in `a_value_a_command_set_is_read_after_a_relog`), after `ext disable` and `enable` with reloads; `ext remove` drops it (`content.script_values`) | S11; tools, chat Changes the shared `content`, `world` or `edits` schemas: waits for decision 13 |
 | 60.9 `monster-madness` by an item | B | the item's use starts a madness around the user and uses one up | S11; items. Mechanism: `an_item_a_script_took_over_is_used_kept_refused_or_left_to_the_core`. Eyes: "keep" in the client |
 | 61.1 The Kill Boost Stones after the upgrade | B | a kill counts 2, 5 and 10 times | S5; staff, items, pair |
 | 61.2 `level-stones` | C | research entry 25 (does the client send the use of a special-0 item) and the tooltip; the server: `a_level_stone_raises_the_level_with_the_points_of_a_level_up`, `a_stone_to_a_level_gives_every_level_between_and_is_refused_at_or_above_it`, `the_level_stones_folder_raises_a_level_one_character_and_a_level_twenty_one` | patch 110 |
@@ -733,7 +742,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 63.9 Rules | T | | `a_deny_pet_rule_refuses_the_summon_and_the_egg_stays`, `a_net_is_kept_when_the_bags_are_full_or_a_rule_refuses_it` |
 | 63.10 Off | T | | `with_the_extension_disabled_the_egg_is_refused_and_nothing_comes_out`. Eyes: `base = 0` on a client without patch 111 |
 | 64.1 The login boxes take 19 | C | the client's input boxes | |
-| 64.2 A character with no items | C | the client's `Log.txt` (no "Packet Underflow"); the server half (a bot enters with empty bags: `0x0106` with 0) is S1's | |
+| 64.2 A character with no items | C | the client's `Log.txt` (no "Packet Underflow"); the server half (S1's character Bare enters with empty bags and nothing worn: `0x0106` with 0, the zone entry ends, the connection stays) is S1's | |
 | 64.3 The kick box | C | the box's text | |
 | 64.4 A diagonal run | C | the real client's speeds | |
 | 65.1 Staff moves and sets | C | who sees what, the landing, the level-up effect | |
@@ -745,6 +754,7 @@ store_memory: `crates/game-server/tests/store_memory.rs`; data-editor: `crates/d
 | 66.2 A delivery while in the world | C | whether the window lists new rows before a relog | |
 | 66.3 Offline-gift notices | C | "You got a new present." once per gift | |
 
-Two findings for the page, left for A7 (`docs/plans/bot-scenarios.md` section 7): the 20 items of sections 61 to 63 are written as
+Two findings for the page, left for A7 (`docs/plans/bot-scenarios.md` section 5): the 20 items of sections 61 to 63 are written as
 numbered lines (`1. [ ]`), which `tools/checklist_page.py` does not read, so the page has no row and no result for them; and sections 59
-to 66 have no line in "Every section" above.
+to 66 have no line in "Every section" above. Adding those lines alone would make the page list every one-client item among them as "a
+one-client item in no sitting", so their one-client items go into a new sitting at the same time (the spec says how).
