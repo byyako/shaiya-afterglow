@@ -1,6 +1,6 @@
 # Bot scenarios (piece A7 of 1.0.0): spec
 
-**Specified 2026-11-16 from piece A6's sort, revised the same day after its review; nothing built.** The sort of the live-test checklist
+**Specified 2026-11-16 from piece A6's sort, revised the same day after two reviews; nothing built.** The sort of the live-test checklist
 into bot-checkable, covered by test and client-only items is the last section of `docs/testing/live-test-solo.md` ("Bot-checkable and
 client-only, 2026-11-16 sort"). This page says which of the bot-checkable items to build first, how a scenario runs, how its results reach
 the checklist page, what the maintainer's live test keeps, what to build, and what the maintainer decides (section 8).
@@ -9,13 +9,15 @@ the checklist page, what the maintainer's live test keeps, what to build, and wh
 
 - Of the checklist's 553 items, **397 are bot-checkable** (B), **95 are covered by an integration test** (T), **60 are client-only** (C)
   and one is not built (X). The maintainer's live test (M2 of `docs/plans/1.0.0.md` section 4) walks 57 of the 60 C items and looks at the
-  "Eyes:" parts of 47 B and T items, in three sittings (section 6).
+  "Eyes:" parts of 47 B and T items, in three sittings (M2 sittings 1 to 3, section 6).
 - A scenario is a scripted run of one to three bots against a login and game server that the run starts itself, in process, on a
   scratch schema of `TEST_DATABASE_URL`, with the real world and definitions and the real start-up of the game server (which first has
   to become a library function: part A7.0). Its proof is the answer packets the bots read and the rows in the scratch schema. It never
-  touches `DATABASE_URL`, ports 30800 or 30810, `config/game.toml`, the repository's `.env` or `target/release`.
-- A scratch schema separates the players' tables only: `content`, `world`, `defs` and `edits` are shared by the whole test database. The
-  scenarios that change them (the operator's tools, S11) wait for decision 13.
+  touches `DATABASE_URL`'s PostgreSQL (whatever database it names there), ports 30800, 30810, 30880 or 30890, `config/game.toml`, the
+  repository's `.env` or `target/release`.
+- A scratch schema separates the players' tables only: `content`, `world`, `defs`, `edits` and the other schemas the data editor names
+  are shared by the whole test database. The scenarios that change them (the operator's tools, S11) wait for decision 13, and every
+  scenario runs with `scripts = false` (the scripts' stored values are written into the shared `content`), so the script items wait too.
 - Seventeen scenarios cover the 397. The first four are the plan's ten (login, move, fight, loot, shop, warehouse, relog, trade, party,
   duel); the rest are ranked by items per build session (section 4).
 - Results go into the checklist page's results file as a `bot` record beside the person's result, shown as **Bot-checked**, never as
@@ -89,38 +91,73 @@ without `--long`'s parts. `bot scenario run` refuses to run from `target/release
 
 ### 3.2 The database
 
-- **Which.** `TEST_DATABASE_URL` only, read as the swarm tests' `test_pool` does, **never with the `DATABASE_URL` fallback of
-  `TestDb::create`** (`crates/game-server/tests/postgres.rs`) or of the data editor's test helper, which with `TEST_DATABASE_URL` unset
-  would make and migrate a scratch schema in `newshaiya`. Refused when it is unset, when it names the same host, port and database as
-  `DATABASE_URL`, or when the database is `newshaiya`.
+- **Which.** `TEST_DATABASE_URL` only, read as the swarm tests' `test_pool` does (`crates/bot/tests/support/mod.rs`), **never with the
+  `DATABASE_URL` fallback of `TestDb::create`** (`crates/game-server/tests/postgres.rs`) or of the data editor's test helper
+  (`crates/data-editor/tests/common/mod.rs`), which with `TEST_DATABASE_URL` unset would make and migrate a scratch schema in
+  `newshaiya`. One public function of the game server's library reads it and applies the refusals below
+  (`game_server::server::start::test_database_url`, section 7.2); the harness and A7.0's own tests both use it. Refused:
+  - when `TEST_DATABASE_URL` is unset;
+  - when it names the same PostgreSQL server as `DATABASE_URL` (from the environment, or the `.env` dotenv finds; read only to compare),
+    **whatever the database name**: the same port on the same host, with the hosts resolved first (`localhost`, `127.0.0.1`, `::1` and
+    the box's own addresses are one host), a missing port read as 5432. On the dev box that refuses every database of the live
+    container (`newshaiya-postgres`, 127.0.0.1:5433), so a scratch schema and its migrations can never be made there; the test database
+    is 127.0.0.1:5434. When no `DATABASE_URL` is found, the run says so in its first line and only the other refusals apply;
+  - when it has no host, or a socket directory for one (which server it reaches cannot be told);
+  - when the database is `newshaiya`.
 - **The scratch schema.** Each run makes `bots_<8 hex>`, runs the migrations there with `search_path` set (as `TestDb::create` does,
   less its fallback), and drops it at the end unless `--keep-schema`. The scratch schema's `accounts` id sequence starts at a random
   offset above 1,000,000: the login server's `account_login` NOTIFY is database-wide, so a user id another run or test also has would
   be kicked by it. The scenario tests run one at a time (a process-wide lock in `crates/bot/tests/scenarios.rs`).
 - **What it does not separate.** The migrations write the schema names `content`, `world`, `defs` and `edits` into their objects
   (0030 to 0036), and the server reads `content.extensions`, `content.setting_values`, `content.ext_*`, `defs.*` and `world.*` by those
-  names; the data editor uses `Schemas::default()`. `search_path` does not redirect them. So those four schemas are the test database's
-  own, shared by every run and every test: **every scenario sees the extensions enabled in the test database's `content`**, and a
-  scenario that changes them (S11's `data-editor` apply, undo, `ext enable`, `disable`, `remove`, a setting through the editor) changes
-  the shared test database. Those items wait for decision 13; nothing else writes those schemas.
+  names; the data editor uses `Schemas::default()` (`crates/data-editor/src/registry.rs`), which names `defs`, `world`, `edits`,
+  `content`, `original_defs`, `original_world`, `client` and each extension's own `ext_<name>` schema, and its `ext` commands read and
+  write them. `search_path` does not redirect any of them. So all of those are the test database's own, shared by every run and every
+  test: **every scenario sees the extensions enabled in the test database's `content`** (their settings, rules, item effects and skill
+  abilities), and a scenario that changes them (S11's `data-editor` apply, undo, `ext enable`, `disable`, `remove`, a setting through the
+  editor) changes the shared test database. Those items wait for decision 13.
+- **The scripts write the shared `content` too.** The real start-up's script values writer (`script_writer`, through
+  `crates/game-server/src/pg/admin.rs`) writes `content.script_values` and `content.script_globals`; the kill-streak script
+  (`tests/fixtures/extensions/kill-streak/main.lua`) sets the killer's values on every `pvp_kill` and clears the victim's on every death.
+  And `content.script_values.character_id` references `characters (id)` (0033, line 26) as that name resolved when the table was first
+  made: the `characters` of whichever schema came first on that migration's `search_path`, not the scratch schema's. A write for a
+  scratch character id then breaks that reference (or names another schema's character), and the writer's error fails the "no errors"
+  items. So **every scenario runs with `scripts = false`** in its scratch file (section 3.3), and the items that need the scripts running
+  (60.6, whose `.scripts` names the four scripts with their state; 60.8; 60.9) wait for decision 13 with S11's writing items. With
+  the scripts off the game server writes nothing outside the scratch schema (the script values writer is its only writer of `content`,
+  `world`, `defs` or `edits`); the child tools' writes are S11's (above).
 - **The world and definitions** are read only. Before the first scenario the harness checks them as `world_and_item_definitions_load`
   does (68 maps, 1,724 NPCs) and refuses otherwise (decision 7).
 
 ### 3.3 The servers and the dial
 
-- **The game server** is started by part A7.0's public function, the same start-up `main.rs` runs (the world, obelisks, bosses, monster
-  AI and Lua, quests, kill status, products, the game log to the database, scripts, the monster id counter, closed quests, questions,
-  the market, the supervised tasks, and the account notifications), on 127.0.0.1 port 0. Its `Config` comes from
-  `game_server::config::resolve(&Startup { bind: 127.0.0.1:0, database_url: <the test URL with the scratch search_path>, server_id, config: None }, &Sources { .. })`
-  with the scenario's settings in `Sources`; never `Config::load()` or `Config::inspect()`, which read `DATABASE_URL` and
-  `config/game.toml` (and `load()` runs the migrations on it). A scenario that needs a file layer or a rules file (S5's rules, 58.3) writes
-  a scratch TOML into a temporary directory and passes its path; never `config/game.toml`, never the shell's `GAME_CONFIG`.
+- **The game server** is started by part A7.0's public function, the same start-up `main.rs` runs (the settings' layers, the rules,
+  the scripts' options, the world, obelisks, bosses, monster AI and Lua, quests, kill status, products, the game log to the database,
+  the monster id counter, closed quests, questions, the market, the supervised tasks, and the account notifications), on a listener
+  the harness binds at 127.0.0.1 port 0. Its four inputs come from A7.0's split of `Config::read` (section 7.1, part 0),
+  `Config::load_from(&startup, file, true)` with `startup` =
+  `Startup { bind: <the listener's address>, database_url: <the test URL with the scratch search_path>, server_id, config: Some(<scratch TOML>) }`
+  and `file` = `read_config_file(Some(<scratch TOML>))`, which returns `(Config, Vec<Resolved>, RuleSources, ScriptSources)` with the database layers read from the scratch URL exactly as
+  `Config::load` reads them from `DATABASE_URL` (the extensions' settings in `content.ext_settings`, the editor's values in
+  `content.setting_values`, the extensions' and the editor's rules, the scripts' sources); the migrations it runs are a no-op on the
+  migrated scratch schema. Never `Config::load()` or `Config::inspect()`, which read the environment (`Startup::from_env`, so
+  `DATABASE_URL` and `GAME_CONFIG`) and `config/game.toml`.
+- **The scratch TOML, always.** Every scenario writes one into a temporary directory, even when it sets nothing else, and passes its
+  path as `Startup.config`: it becomes `Config.config_path`, which the console's `reload` reads again
+  (`crates/game-server/src/server/console.rs`, `read_everything`). With `config: None`, `reload` would read `config/game.toml` relative to
+  the working directory, the repository's live file when `bot scenario run` starts there; `reload` is among the tools and 53.2, 53.3
+  and 53.8 use it. The file holds `scripts = false` (section 3.2) and the scenario's settings and rules (S5's rules file for 59.2 to
+  59.4, 58.3's settings). Never `config/game.toml`, never the shell's `GAME_CONFIG`. Because the editor layer (`content.setting_values`)
+  lies above the file, after `load_from` the harness checks that each setting its file names resolved to the file layer
+  (`Resolved.layer`), and refuses with the layer that won otherwise, so a value someone set in the shared `content` cannot change a run
+  unseen.
 - **The login server** in process as the swarm test starts it (`login_server::server::serve`), on 127.0.0.1 port 0, with the game
   server's id a random 100 to 250 added to the scratch schema's `game_servers`.
 - **The dial.** The login server's select answer gives an address and the bot adds port 30810 (`bot::login::GAME_PORT`): with the test
   server listed at 127.0.0.1 that is the live game server. So the harness owns every game connection: it always replaces the port with
-  the current listener's (after every restart too), refuses to dial 30800 or 30810 whatever the answer says, and refuses a setting that
-  binds either. Scenario code never uses `GAME_PORT`.
+  the current listener's (after every restart too), refuses to dial a refused port whatever the answer says, and refuses a setting or a
+  bind of one. The refused ports are the live game's: 30800 (login), 30810 (game), 30880 (the checklist page, `tools/checklist_server.py`)
+  and 30890 (the data editor's `DEFAULT_BIND`, `crates/data-editor/src/serve.rs`). Scenario code never uses `GAME_PORT`.
 
 ### 3.4 The log
 
@@ -136,11 +173,19 @@ game's export), and `game-server config` reads `config/game.toml`. So each child
 - `env_clear()` and an allowlist only: `PATH`, `DATABASE_URL` = the test URL with `options=-csearch_path%3Dbots_<hex>`, `GAME_CONFIG` =
   the scenario's scratch TOML, `RUST_LOG`;
 - its working directory a fresh temporary directory, so that dotenv (which searches the directory and its parents) finds no `.env`;
-- the test build's own binaries: those next to the running test or `bot` binary in its profile directory (`target/debug`), refused if
-  missing; never `target/release` (the live build), never a `cargo build --release`.
+- the test build's own binaries: those next to the running test or `bot` binary in its profile directory (`target/debug`); never
+  `target/release` (the live build), never a `cargo build --release`. `cargo test -p bot` builds none of them (`console` and `mall` are
+  `login-server`'s binaries, `data-editor` and `game-server` their crates'), so a missing or old one would be picked up as it is. The
+  build step is named and comes first, as its own cargo command: `cargo build -p login-server -p data-editor -p game-server` (debug);
+  `docs/testing/README.md` and the refusal's message say so. A child binary is refused when it is missing, or when it is older than the
+  newest file under its crate and the workspace crates it depends on (`crates/login-server`, `crates/shaiya-proto` and
+  `crates/shaiya-crypto` for `console` and `mall`; `crates/game-server` and those two for `game-server`; `crates/data-editor` and the
+  game server's for `data-editor`), `db/migrations` or `Cargo.lock`: the message names the build command;
+- never `data-editor serve`: a child with a cleared environment would bind the live editor's 127.0.0.1:30890 (or fail on it), and no
+  B item needs the page (53.1 and 53.9 are C, 57.4 is a drill in A5's container). `children.rs` refuses the `serve` word.
 
 `child_tools_get_a_clean_environment_and_no_dotenv` (section 7.3) proves it: a child started this way sees only the allowlist and the
-repository's `.env` values are absent.
+repository's `.env` values are absent; `a_stale_or_missing_child_binary_and_serve_are_refused` the rest.
 
 ### 3.6 The fixtures
 
@@ -268,8 +313,9 @@ come from, written into the scratch schema. Where a C item's row names the scena
 
 - **S5, player kills.** A Light and a Fury bot of level 30 on map 1 near (1004, 1616) (the bot's fight loop as it is, with fixtures);
   a third for the party and area items; TestMage's Fire Thorns and Fire Wall and TestRanger's Trap for section 46; six Goddess
-  Blessings; the stones made with `/imake` by a staff bot (58.1, 61.1); a scratch rules file with `level-gap`, a `deny attack` rule for
-  the run's hour and `market-no-pvp-gain` read at start (59.2 to 59.4); a restart for 22.9. The blessing top's ten minutes are `--long`.
+  Blessings; the stones made with `/imake` by a staff bot (58.1, 61.1); the run's scratch TOML (section 3.3) with `level-gap`, a
+  `deny attack` rule for the run's hour and `market-no-pvp-gain`, read at start through `RuleSources` (59.2 to 59.4); a restart for
+  22.9. With `scripts = false` the kill-streak script stays out of its kills. The blessing top's ten minutes are `--long`.
   Server half of 51.14 (the stones' 2, 5, 10 times).
 - **S6, skills.** One bot per class with the section's skills learnt, next to the map 1 and map 2 monsters of checklist sections 3, 4
   and 6; the lapis weapons of section 26; Charge for 45.4; a second bot for the views (4.1, 4.3, 4.6). Server half of 6.2 (6.1's
@@ -278,25 +324,31 @@ come from, written into the scratch schema. Where a C item's row names the scena
   the bosses whose HP a bot cannot take in a run; the waits (obelisks 3 and 10 minutes, the instance's 5.5, the boss chains) make it
   `--long` only. Server halves of 42.1 to 42.7 (a `0x0603` or `0x0E03` every 100 ms step, none late, the last one where the monster stays).
 - **S9, quests.** ProbeHero and sefewfe at the real quest NPCs of checklist sections 10 and 39. For 39.10 the start-up spawns monsters on
-  all 68 maps and uses up object ids, so a counter set below 16,001 before the start is passed long before the bot's monster appears; the
-  check is that the object id is a multiple of a sequence group's sequence, with a non-zero grade for the monster's level tens in that
-  group (`drops.rs`, `sequence_item`). So the harness places the counter (in memory through the context, or before the start allowing for
-  the start-up's spawn count) so that a qualifying id lands on a monster near the bot within N spawns; the bot watches the object ids of
-  `0x0601`, kills that monster, picks up the item, and records the id and the grade as evidence.
+  all 68 maps and uses up object ids, so a counter set below 16,001 before the start is passed long before the bot's monster appears.
+  What makes a sequence item (`crates/game-server/src/drops.rs`, `sequence_item` and the drop's caller): the monster carries gold
+  (`def.money != 0`) and has a level of 1 to 99; the grade comes from the **first** group, in group order, whose sequence divides the
+  object id, and a grade of 0 for the monster's level tens in that group ends the search (a later group that would give a grade is not
+  asked); `pick` can still give nothing, for a limited item of the grade. So the harness places the counter (in memory through the
+  context, or before the start allowing for the start-up's spawn count) so that within N spawns an id lands on a monster near the bot
+  that meets all of it, judged against the first dividing group; the bot watches the object ids of `0x0601`, kills that monster, picks
+  up the item, and records the id, the group and the grade as evidence. Because of the limited items it tries a bounded number of
+  qualifying kills (named in the check, say 10) and fails as "not seen in N" rather than "broken".
 - **S12, guilds.** TestPriest, TestMage, TestRanger with the guilds of checklist sections 9, 25 and 34 to 36 written as rows;
   `guild_party_size = 2`; `ranking_times` set to the run's hour and `ranking_update_delay_secs` 120 (existing settings, decision 6); a
   restart for 35.11 and 57.10; the guild and friend lists after a rename (41.10). Server half of 36.1 (`0x0D29`).
 - **S10, staff.** TestVail at staff level 1 (status 16) beside TestRanger and TestPriest on map 1, as checklist sections 37 and 38;
   `/stopon` as the staff packet with a step refused (37.5), `/event on` and `off` on HP and buffs (38.5), a staff member moved to 11 no
-  longer getting questions (57.8).
+  longer getting questions (57.8). Server half of 37.1 (the guards leave the hidden staff member alone: TestVail beside a guard of the
+  other faction gets no `0x0E05`).
 - **S7, items.** The item lists of checklist sections 13, 14, 17, 18 and 43 as `character_items` rows; real monsters for the stun and
   the deaths; a second bot for the looks and the passenger. Server halves of 13.4 (the Skill Reset Stone leaves the free reset's count:
   `0x021B` in the next burst) and 41.4 (`0x021B` after a use and a relog).
 - **S13, market.** ProbeHero, sefewfe and TestVail on map 42. For 40.11 and 56.13 the auctions' end times are moved into the past in the
   scratch schema **and the server restarted**, because the auction house is loaded into memory at start (`load_market`); no 7-hour wait.
 - **S11, the operator's tools.** The test build's `console`, `mall`, `data-editor` and `game-server config` as children (section 3.5)
-  against the scratch schema; restarts. Its items that change `content`, `world` or `edits` (53.2 to 53.8, 58.2, 58.4, 60.8) are not
-  built until decision 13; 44.10, 44.12, 44.13, 48.12, 51.x, 58.3, 59.1, 60.6, 60.9 do not need it.
+  against the scratch schema; restarts. Its items that change `content`, `world` or `edits` (53.2 to 53.8, 58.2, 58.4, 60.8) and those
+  that need the scripts running (60.6, 60.9; section 3.2), 12 of its 27, are not built until decision 13; the other 15 (44.3, 44.10,
+  44.12, 44.13, 48.12, the eight of section 51, 58.3, 59.1) do not need it.
 - **S8, the blacksmith.** The lapis, hammers, charms and Lapisia of checklist section 19 beside a blacksmith; the rates read over enough
   tries for a bound (300 links, 1,000 enchants a step for 62.4), with the bound and the count in the evidence. Server halves of 16.1 (the
   blows with worn gear), 59.5 (the three-step jump), 62.1 (the blows' rise at +4) and 62.3 (`0x0525` per armour step).
@@ -338,6 +390,9 @@ counts them (`tools/checklist_page.py`'s `parse`, the same count as the sort's r
 "s0-1a2b3c4d": {"bot": {"result": "checked", "part": "item", "at": "...", "scenario": "S1 smoke-solo", "commit": "...", "evidence": "..."}}
 ```
 
+**When.** The first merge into the real `logs/live-test-results.json` comes after decisions 3 and 4 (section 8) are taken, and the
+maintainer runs it (or names who may); a builder never does, and runs the merge only on temporary files, as its tests do.
+
 - It never writes `status`, `note`, `at`, `section` or `item`: an entry it creates has the `bot` key alone, and an entry a person made
   keeps its own keys untouched (decision 4). A `bot` record replaces an older `bot` record only.
 - The page computes an item's status as `results.get(id)?.status ?? (done ? "pass" : "")` (`tools/checklist_page.html`); an entry with
@@ -374,19 +429,23 @@ input), and the 47 "Eyes:" parts are looked at in passing (decision 1). One clie
 **What is proven before the sitting.** A C item's server half is proven by a T test where its row names one, or by a scenario where its
 row names one (section 4.5). With decision 2's recommendation (S1 to S6 built before M2), these server halves are proven: 64.2 (S1),
 51.14 (S5), 6.2 (S6). These are **not**, and are walked with the server side unproven (a failure seen could be either side): 13.4's stone
-part and 41.4 (S7), 16.1, 59.5, 62.1, 62.3 (S8), 36.1 (S12), 42.1 to 42.7 (S15), 52.8 (S16), 57.3's `create_account` part (S17). Likewise an
-"Eyes:" item whose B scenario is not built by then (S7 to S17) is walked whole, as the checklist writes it.
+part and 41.4 (S7), 16.1, 59.5, 62.1, 62.3 (S8), 37.1's guard part (S10), 36.1 (S12), 42.1 to 42.7 (S15), 52.8 (S16), 57.3's
+`create_account` part (S17). Likewise an "Eyes:" item whose B scenario is not built by then (S7 to S17) is walked whole, as the
+checklist writes it.
 
-1. **One client, map 1, a blacksmith and the gambling house** (a level-30 and a level-60 character): the smoke list walked once with the
-   real client (G2; the bots have done its server side); C items 6.2, 13.4, 41.4, 16.1, 42.1 to 42.7 (map 1, map 47's crocodiles, the
-   guards, a walking NPC, a Lua boss on map 65), 44.1, 45.1, 45.5, 45.6, 52.1, 52.6, 52.8, 52.9, 55.1, 57.3, 64.1, 64.2, 64.4; the "Eyes:" of
-   0.1, 1.1, 1.2, 1.4, 3.1, 4.8, 10.1, 10.5, 10.7, 14.2, 16.2, 17.1, 19.1, 24.1, 27.1, 32.1, 41.9, 41.11, 44.2, 44.9, 52.3, 52.10, and in a
-   browser 53.10.
-2. **Two clients, or one and a bot, with TestVail as staff and fixes.dll installed:** C items 37.1, 37.2, 49.2, 49.4, 49.7, 50.2, 51.3,
-   46.8, 64.3, 65.1 to 65.5, 36.1, 40.16, 66.1 to 66.3, and in a browser 53.1, 53.9; the "Eyes:" of 0.9, 4.6, 8.1, 8.6, 19.10, 21.9, 22.2,
-   22.8, 24.2, 25.4, 28.2, 28.11, 31.3, 37.8, 37.9, 38.12, 41.6, 41.8, 44.5, 55.3.
-3. **With the client data patches and the extensions turned on** (only when they are installed; decision 10): C items 51.14, 61.2 to
-   61.4, 59.5, 62.1 to 62.3, 63.1, 63.4 to 63.6 (pets: not a 1.0.0 gate); the "Eyes:" of 58.1, 60.1, 60.9, 63.10.
+The sittings are named "M2 sitting 1" to "M2 sitting 3", apart from the twelve sittings of `live-test-solo.md` (and its sitting 13 of
+section 5.3).
+
+1. **M2 sitting 1: one client, map 1, a blacksmith and the gambling house** (a level-30 and a level-60 character): the smoke list
+   walked once with the real client (G2; the bots have done its server side); C items 6.2, 13.4, 41.4, 16.1, 42.1 to 42.7 (map 1, map
+   47's crocodiles, the guards, a walking NPC, a Lua boss on map 65), 44.1, 45.1, 45.5, 45.6, 52.1, 52.6, 52.8, 52.9, 55.1, 57.3, 64.1,
+   64.2, 64.4; the "Eyes:" of 0.1, 1.1, 1.2, 1.4, 3.1, 4.8, 10.1, 10.5, 10.7, 14.2, 16.2, 17.1, 19.1, 24.1, 27.1, 32.1, 41.9, 41.11,
+   44.2, 44.9, 52.3, 52.10, and in a browser 53.10.
+2. **M2 sitting 2: two clients, or one and a bot, with TestVail as staff and fixes.dll installed:** C items 37.1, 37.2, 49.2, 49.4,
+   49.7, 50.2, 51.3, 46.8, 64.3, 65.1 to 65.5, 36.1, 40.16, 66.1 to 66.3, and in a browser 53.1, 53.9; the "Eyes:" of 0.9, 4.6, 8.1,
+   8.6, 19.10, 21.9, 22.2, 22.8, 24.2, 25.4, 28.2, 28.11, 31.3, 37.8, 37.9, 38.12, 41.6, 41.8, 44.5, 55.3.
+3. **M2 sitting 3: with the client data patches and the extensions turned on** (only when they are installed; decision 10): C items
+   51.14, 61.2 to 61.4, 59.5, 62.1 to 62.3, 63.1, 63.4 to 63.6 (pets: not a 1.0.0 gate); the "Eyes:" of 58.1, 60.1, 60.9, 63.10.
 
 Decision 9 lists the three not walked, and 0.12 (not built), as known or can't test.
 
@@ -397,14 +456,34 @@ Decision 9 lists the three not walked, and 0.12 (not built), as known or can't t
 Each part is one builder session as the ranking counts them, reviewed before the next; `cargo fmt --all`, clippy with `-D warnings` and
 the crate's tests at the end of each, the workspace tests at the end of the piece. One cargo command at a time on the box.
 
-0. **A7.0, the real game server as a library** (1 session). The start sequence of `crates/game-server/src/main.rs` (about 250 lines from
-   the database pool to the supervised tasks: `load_world`, obelisks, bosses, monster AI and Lua, quests, kill status, products, the game
-   log to the database, scripts, `load_mob_id`, `load_closed_quests`, questions, `load_market`, the eight supervised tasks) and its private
-   `account_notifications` move into a public function of `game_server::server` (a new `crates/game-server/src/server/start.rs`, declared
-   in `crates/game-server/src/server.rs`) that takes a resolved `Config`, a pool and a listener and returns a handle (the context, the
-   tasks, a stop). `main.rs` keeps reading the environment and the config file (`Config::load`) and calls it; nothing in the game server's
-   behaviour changes (the start-up log lines are the same, in the same order). The harness calls the same function with
-   `config::resolve` (section 3.3).
+0. **A7.0, the real game server as a library** (1 session).
+   - **The inputs.** `Config::load` returns `(Config, Vec<Resolved>, RuleSources, ScriptSources)` and `main.rs` uses all four:
+     `ctx.set_settings(&settings)`, `rules::resolve(&config, &rule_sources)`, `script::sources::resolve_options(&script_sources)` and
+     `script::load_at_start(&ctx, &script_sources)`. `config::resolve` alone gives only the first two and drops the database layers, so
+     the library takes all four. `Config::read` (`crates/game-server/src/config.rs`) is split: a new public
+     `Config::load_from(startup: &Startup, file: Option<FileLayer>, migrate: bool)` does everything `read` does after
+     `Startup::from_env()` and `read_config_file` (the connection, the migrations when asked, the extensions' and the editor's settings,
+     the rule layers, the script sources, the resolve, the rules' setting layers), and `read(migrate)` becomes `Startup::from_env()`,
+     `read_config_file(startup.config.as_deref())` and `load_from`. `load` and `inspect` do what they did.
+   - **The start.** The start sequence of `crates/game-server/src/main.rs` (about 155 lines, from the "setting not at its default" lines
+     and `rules::resolve` after `Config::load` to the account notifications: the rules, the scripts' options, the extensions for other
+     server versions, `load_world`, obelisks, bosses, monster AI and Lua, quests, kill status, products, the game log to the database,
+     the scripts, `load_mob_id`, `load_closed_quests`, questions, `load_market`, the guilds, friends and saves, the eight supervised
+     tasks and the stats line) and its private `account_notifications` move into a public function of `game_server::server` (a new
+     `crates/game-server/src/server/start.rs`, declared in `crates/game-server/src/server.rs`) that takes the four values of
+     `load_from`, a pool and a bound listener and returns a handle (the context, the listener's address, the tasks, a stop). `main.rs`
+     keeps `Config::load`, builds the pool as now, binds the listener and calls it, then waits as now for `serve`, the signal or the
+     console's countdown. The bind moves before the world load (a connection during the load waits in the backlog instead of being
+     refused); the "game server listening" line stays where it was, logged by the function with the listener's address, so the
+     start-up log lines are the same, in the same order. Nothing else in the game server's behaviour changes.
+   - **The stop.** The handle's stop ends `serve` (no longer accepting, as `main.rs`'s `select!` does by leaving it) and runs
+     `main.rs`'s shutdown path as it is, moved into the library and called by both: `shut_down`, `flush_saves`,
+     `script::flush_script_values`, `flush_writers`, `save_mob_id`, `game_log.flush`, each with `SHUTDOWN_GRACE` and its warning. It then ends the supervised tasks and the account notifications: `supervise` returns the outer task's `JoinHandle`, and
+     aborting that leaves the inner task it spawned for each run going, so A7.0 makes the abort reach the inner task too (a guard
+     that aborts it when the outer task ends, or a stop signal the loop checks), and no task of a stopped start runs on (the monster id
+     saver of the first start would otherwise write the same server's counter beside the second's). It never calls
+     `std::process::exit(RESTART_STATUS)`: `main.rs` keeps that, after the stop, when `ctx.restart` is set.
+   - The harness calls the same function with `Config::load_from` on the scratch URL and file (section 3.3).
 1. **A7.1, the harness and S1** (3.5 sessions, split as the builder needs): section 3, the capabilities of S1, the results file, the
    merge into the page (section 5), the parser and "Every section" fixes (5.3).
 2. **A7.2, S2.** 3. **A7.3, S3.** 4. **A7.4, S4.** Then the ranking's order, as far as decision 2 says.
@@ -413,7 +492,9 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 
 | file | what |
 |---|---|
-| `crates/game-server/src/server/start.rs`, `crates/game-server/src/server.rs`, `crates/game-server/src/main.rs` | A7.0 |
+| `crates/game-server/src/server/start.rs`, `crates/game-server/src/server.rs`, `crates/game-server/src/main.rs`, `crates/game-server/src/config.rs` (`load_from`), `crates/game-server/src/supervise.rs` (the abort that reaches the inner task) | A7.0 |
+| `crates/game-server/src/server/start.rs` (`test_database_url`) | the one reader of `TEST_DATABASE_URL` with the refusals of section 3.2, for the harness and for A7.0's tests |
+| `crates/game-server/tests/library_start.rs` | A7.0's tests, on `test_database_url` only (never `TestDb::create` of `tests/postgres.rs`, which falls back to `DATABASE_URL`) |
 | `crates/bot/src/main.rs` | `scenario list` and `scenario run` |
 | `crates/bot/src/scenario/mod.rs` | extend it (today it declares `pvp_battle`): the registry of each scenario's name, items, run time, `--long` parts |
 | `crates/bot/src/scenario/harness.rs` | the guards, the scratch schema, the world check, the servers through A7.0, the dial, the restart, the log layer |
@@ -426,19 +507,31 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 | `crates/bot/tests/scenarios.rs` | each built scenario as a test on `TEST_DATABASE_URL` (skipped without it, never falling back), one at a time |
 | `tools/checklist_server.py`, `tools/checklist_page.py`, `tools/checklist_page.html` | section 5.2 and 5.3 |
 | `tools/test_checklist_bot.py` | the merge's tests (`python3 -m unittest tools/test_checklist_bot.py`), on a temporary results file, never `logs/live-test-results.json` |
-| `docs/testing/README.md`, `docs/testing/live-test-solo.md` | how to run the scenarios; the sort's rows marked with the scenario that now checks them; the "Every section" lines for 59 to 66 and sitting 13 |
+| `docs/testing/README.md`, `docs/testing/live-test-solo.md` | how to run the scenarios (the build step of section 3.5 first); the sort's rows marked with the scenario that now checks them; the "Every section" lines for 59 to 66 and sitting 13 |
 | `docs/plans/test-bots.md` | section 14's "bot-only scenarios" pointed here |
 
 ### 7.3 Tests by name
 
-- A7.0 (`crates/game-server/tests/postgres.rs`, on `TEST_DATABASE_URL` only): `the_library_start_loads_what_main_loads_and_runs_its_tasks`,
-  `the_library_start_kicks_an_account_logged_in_again_through_its_notifications`.
+- A7.0 (`crates/game-server/tests/library_start.rs`, through `test_database_url` only, so skipped without `TEST_DATABASE_URL` and refused
+  on the live server: with the fallback of `TestDb::create`, the kick test would `pg_notify('account_login', ...)` on `newshaiya` and
+  the live server's listener would kick the live player of that user id, and a console notification would reach it the same way):
+  `the_library_start_loads_what_main_loads_and_runs_its_tasks`, `load_from_reads_the_database_layers_as_load_does` (an extension's
+  setting, an editor value, an extension rule, a file rule and a script source given in the scratch schema all reach the four values),
+  `the_library_start_kicks_an_account_logged_in_again_through_its_notifications`,
+  `reload_reads_the_scratch_file_never_config_game_toml` (a start with `Startup.config` a scratch file: `Config.config_path` names it,
+  and a rule written into it afterwards is in force after the console's `reload`),
+  `the_stop_ends_every_task_and_a_second_start_runs_alone` (no line or write of the first start's tasks after its stop),
+  `test_database_url_refuses_what_section_3_2_refuses`.
 - `crates/bot` unit tests: `the_burst_gives_money_experience_bags_and_the_warehouse`, `purchases_pick_ups_and_moves_change_the_bags_and_the_money`,
   `monsters_enter_move_die_and_leave_the_view`, `ground_items_enter_and_leave_with_their_owner`, `a_path_goes_round_blocked_cells`,
   `the_login_status_is_a_value`.
-- Harness: `the_harness_refuses_database_url_newshaiya_and_the_game_ports` (the database guards, a bind of 30800 or 30810, and a dial to
-  either whatever the select answer says), `the_dial_always_uses_the_listeners_port_also_after_a_restart`,
-  `child_tools_get_a_clean_environment_and_no_dotenv`, `a_scratch_schema_is_made_migrated_and_dropped`,
+- Harness: `the_harness_refuses_database_url_newshaiya_and_the_game_ports` (the database guards: unset; the same host and port as
+  `DATABASE_URL` with another database name; `localhost` against `127.0.0.1` on that port; no host; `newshaiya`; and 127.0.0.1:5434
+  accepted beside a `DATABASE_URL` of 127.0.0.1:5433; a bind of 30800, 30810, 30880 or 30890, and a dial to any of them whatever the
+  select answer says), `the_dial_always_uses_the_listeners_port_also_after_a_restart`,
+  `every_scenario_has_a_scratch_file_with_scripts_off_and_its_settings_in_the_file_layer` (and a setting the editor layer overrides is
+  refused), `child_tools_get_a_clean_environment_and_no_dotenv`, `a_stale_or_missing_child_binary_and_serve_are_refused`,
+  `a_scratch_schema_is_made_migrated_and_dropped`,
   `the_scratch_accounts_start_at_a_random_offset`, `a_run_refuses_a_test_database_without_the_world`, `the_log_layer_sees_both_servers_errors`.
 - Checks: `every_declared_item_is_in_the_checklist_with_its_quote` (reads `docs/testing/live-test-checklist.md` and counts items as the
   page does), `the_results_file_names_every_declared_item_once`.
@@ -454,10 +547,13 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 
 | risk | effect | answer |
 |---|---|---|
-| a scenario reaching the game the maintainer plays | the live game changed | the database guards (3.2), the dial (3.3), the child tools' environment (3.5), each tested; `DATABASE_URL` never read but to compare |
+| a scenario reaching the game the maintainer plays | the live game changed | the database guards (3.2, the live PostgreSQL refused by host and port whatever the database), the dial and the refused ports (3.3), the child tools' environment and no `serve` (3.5), each tested; `DATABASE_URL` never read but to compare; A7.0's tests through the same guard |
+| a test or a scenario reading `config/game.toml` | the live file's settings and rules in a test server | `Startup.config` always a scratch file, so `reload` reads it (3.3) |
 | a child tool reading the repository's `.env` | the data editor overwrites the live game's export (`EDITOR_EXPORT_FILE`), `game-server config` reads `config/game.toml` | cleared environment, a temporary working directory, the test build's binaries (3.5) |
 | the bot dialling 30810 after the login server's answer | a scenario plays on the live game server | the harness owns the dial and refuses 30800 and 30810 (3.3) |
-| the shared `content`, `world`, `defs`, `edits` schemas | a run changes the test database for every other run and test | read only outside S11; S11's writing items wait for decision 13 |
+| the shared `content`, `world`, `defs`, `edits` and the data editor's other schemas | a run changes the test database for every other run and test | read only outside S11; S11's writing items wait for decision 13 |
+| the scripts' stored values | every player kill and death writes `content.script_values` (shared, its `characters` reference not the scratch schema's), and the errors fail the log items | `scripts = false` in every scenario's file; the script items (60.6, 60.8, 60.9) wait for decision 13 |
+| a stale debug build of a child tool | a pass or a failure of old code | the build step named first; a child older than its sources refused (3.5) |
 | the test database's import older than the live one | a real-data item passes on data the live game no longer has | the world check's counts; decision 7 |
 | two runs or tests at once | the database-wide `account_login` NOTIFY kicks another run's user of the same id | random account offsets, scenario tests one at a time |
 | chance (drops, links, enchants, lapis procs, scripted monsters' marks, sequence ids) | a flaky failure | a bounded number of tries named in the check, the count in the evidence; a failure says "not seen in N" rather than "broken" |
@@ -470,20 +566,27 @@ the crate's tests at the end of each, the workspace tests at the end of the piec
 
 ### 7.5 The reviewer's checklist
 
-1. `bot scenario run` refuses with `TEST_DATABASE_URL` unset, equal to `DATABASE_URL`, or naming `newshaiya`; refuses a bind of, and a
-   dial to, port 30800 or 30810; refuses to run from `target/release`; the tests show each.
-2. Nothing in the diff reads `DATABASE_URL` except to compare it; no code path falls back from `TEST_DATABASE_URL` to `DATABASE_URL`; no
-   file under `config/` changes; `Config::load()` and `Config::inspect()` are not called by the harness; scenario code never uses
-   `GAME_PORT`.
+1. `bot scenario run` refuses with `TEST_DATABASE_URL` unset, without a host, naming `newshaiya`, or naming the same host and port as
+   `DATABASE_URL` whatever its database (with `localhost` and `127.0.0.1` taken as one host); refuses a bind of, and a dial to, port
+   30800, 30810, 30880 or 30890; refuses to run from `target/release`; the tests show each, and show 127.0.0.1:5434 accepted.
+2. Nothing in the diff reads `DATABASE_URL` except to compare it; no code path falls back from `TEST_DATABASE_URL` to `DATABASE_URL`, and
+   A7.0's tests reach the database only through `test_database_url` (no `TestDb::create` in them); no file under `config/` changes;
+   `Config::load()` and `Config::inspect()` are not called by the harness, which uses `Config::load_from` with a scratch URL and a
+   scratch file; every `Startup` the harness and the tests make has `config: Some(..)`; scenario code never uses `GAME_PORT`.
 3. Every child tool is started through `children.rs` with a cleared environment, a temporary working directory and a binary from the
-   test build's profile directory; no `target/release` path and no `cargo build --release` anywhere in the diff.
-4. No scenario built writes `content`, `world`, `defs` or `edits` unless decision 13 has been taken and its answer built.
-5. A7.0 moves code without changing it: `main.rs`'s start-up log lines are the same; `account_notifications` is reached from the library.
+   test build's profile directory, refused when missing or older than its sources; `serve` is refused; the build step is named in
+   `docs/testing/README.md`; no `target/release` path and no `cargo build --release` anywhere in the diff.
+4. No scenario built writes `content`, `world`, `defs`, `edits` or another schema of the data editor's `Schemas` unless decision 13 has
+   been taken and its answer built; every scenario's scratch file has `scripts = false` and its settings resolve to the file layer.
+5. A7.0 moves code without changing it: `main.rs`'s start-up log lines are the same; the library takes the four values of
+   `Config::load_from`, a pool and a listener; `account_notifications` is reached from the library; the stop runs main's shutdown path,
+   ends the inner tasks of `supervise` too, and never calls `process::exit`, which stays in `main.rs`.
 6. Each built scenario's checks name the items the sort gives it (and the server halves of section 4.5), with quotes that
    `every_declared_item_is_in_the_checklist_with_its_quote` finds; no check passes on a log line where a packet or a row is the evidence.
 7. The results file has no URL with a password; the merge writes only the `bot` key; a ticked item with a bot record still shows
    Passed; a tick on the page keeps the `bot` record; `--report` shows bot lines, conflicts and orphaned bot records; the Python tests use
-   temporary files.
+   temporary files; `logs/live-test-results.json` is not in the diff and was not merged into (the first merge is the maintainer's, after
+   decisions 3 and 4).
 8. "Bot-checked" is never shown or counted as "Passed".
 9. The page shows the 20 numbered items of sections 61 to 63 with ids, and `parse` reports no problem with the new "Every section" lines
    and sitting 13; no existing item's id changed (compare the ids before and after for sections 0 to 60 and 64 to 66).
@@ -518,7 +621,7 @@ stops where the decision blocks it (`docs/plans/1.0.0.md` section 2).
    `defs` as imported, refuse when the counts differ from the known import, and an agent never writes them; refreshing them from your
    import (with `tools/world/import.py` and `tools/defs/` pointed at the test database) is yours, or an agent's with your word.
 8. **MAINTAINER DECISION: do the zone's unit tests make an item covered?** Recommendation: no (as sorted): they skip the socket, the
-   dispatch and the real data; the bot's run is cheap once the capability is there. Saying yes would move most of the 47 B rows that
+   dispatch and the real data; the bot's run is cheap once the capability is there. Saying yes would move most of the 52 B rows that
    name a unit test to T.
 9. **MAINTAINER DECISION: the known and can't-test items for G4.** Recommendation: list as known issues 37.1 and 37.2 (this client draws a
    shape-13 player; a client limit unless fixes.dll changes it), and as can't test 0.12 (not built, 1.x), 12.1 (a modified client),
@@ -527,13 +630,18 @@ stops where the decision blocks it (`docs/plans/1.0.0.md` section 2).
     the pets; 51.14 and 61.2 to 61.4 walked only if patches 109 and 110 are installed for M2, else listed with the extensions' releases.
 11. **MAINTAINER DECISION: where the drills run.** Recommendation: in A5's container, as part of A5 or A10 (55.9, 56.16, 57.4, 57.5 and
     57.3's `create_account` step); never on the dev box, where `tools/game-server.sh` and the data editor serve the game.
-12. **MAINTAINER DECISION: the M2 sittings.** Recommendation: the three of section 6, the first with one client and no setup but the
-    characters, the second with TestVail as staff and fixes.dll, the third only with the patches.
-13. **MAINTAINER DECISION: S11 and the shared schemas.** S11's items 53.2 to 53.8, 58.2, 58.4 and 60.8 change `content`, `world` or `edits`,
-    which a scratch schema does not separate (section 3.2). Either (a) S11 runs on a **scratch database** made on the test cluster for the
-    run (`CREATE DATABASE`, needing that right on the test cluster), with `world`, `defs`, `content` and `edits` copied in from the test
-    database and dropped at the end; or (b) S11 runs **alone under an advisory lock** on the test database (no other scenario or test at
-    the same time) and undoes or restores everything it changed (its change sets undone, the extensions' flags and rows put back), with a
-    check at the end that the four schemas equal a snapshot taken at the start. Recommendation: (a): it cannot leave the shared database
-    changed when a run fails half way, at the cost of a copy (a few minutes) per run. Until decided, S11 builds only its items that need
-    neither.
+12. **MAINTAINER DECISION: the M2 sittings.** Recommendation: M2 sittings 1 to 3 of section 6, the first with one client and no setup but
+    the characters, the second with TestVail as staff and fixes.dll, the third only with the patches.
+13. **MAINTAINER DECISION: S11, the scripts and the shared schemas.** S11's items 53.2 to 53.8, 58.2, 58.4 and 60.8 change `content`,
+    `world` or `edits`, and 60.6, 60.8 and 60.9 need the scripts running, whose stored values the game server writes into
+    `content.script_values` and `content.script_globals`; a scratch schema separates none of it (section 3.2). Either (a) those items run
+    on a **scratch database** made on the test cluster for the run (`CREATE DATABASE`, needing that right on the test cluster): the
+    migrations run there, so that `content.script_values` refers to that database's own `characters`, and the data of every schema the
+    data editor's `Schemas` names (`defs`, `world`, `edits`, `content`, `original_defs`, `original_world`, `client` and each `ext_<name>`,
+    with their definitions where the migrations do not make them) is copied in from the test database; it is dropped at the end; or
+    (b) they run **alone under an advisory lock** on the test database (no other scenario or test at the same time) and undo or restore
+    everything they changed (the change sets undone, the extensions' flags and rows put back, the script values and globals deleted),
+    with a check at the end that those schemas equal a snapshot taken at the start; (b) leaves the `characters` reference of
+    `content.script_values` tied to another schema's table, so its script items could still fail on it. Recommendation: (a): it cannot leave the shared database changed when a run fails half way, and the scripts' writes
+    meet their own `characters`, at the cost of a copy (a few minutes) per run. Until decided, S11 builds only its items that need
+    neither, and every scenario runs with `scripts = false`.
