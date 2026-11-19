@@ -44,6 +44,9 @@ STAGE.mkdir(parents=True)
 for f in CONTENT.iterdir():  # extra.css and the like; the pages are written below
     if f.is_file() and f.suffix != ".md":
         shutil.copy(f, STAGE / f.name)
+shots = CONTENT / "toolkit" / "assets"  # screenshots of the mirrored toolkit pages (written by tools/mirror_toolkit_docs.py); not pages, so copied here
+if shots.is_dir():
+    shutil.copytree(shots, STAGE / "toolkit" / "assets", dirs_exist_ok=True)
 
 fence = re.compile(r"^(```|~~~)")
 item = re.compile(r"^(\s*)([-*]|\d+\.) ")
