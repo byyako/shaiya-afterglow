@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATED = ("docs/original/symbols/", "docs/original/db/", "docs/original/inventory/")
+MIRRORED = "site/content/toolkit/"  # the Shaiya Toolkit docs copied in by tools/mirror_toolkit_docs.py: their links are checked there, against the toolkit's repository
 
 files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0")
 files = sorted(f for f in files if f)
@@ -182,7 +183,7 @@ def check_nav():
 
 def main():
     for path in files:
-        if path.endswith(".zip") or path in ("Cargo.lock", ".gitignore") or path.startswith(GENERATED):
+        if path.endswith(".zip") or path in ("Cargo.lock", ".gitignore") or path.startswith(GENERATED) or path.startswith(MIRRORED):
             continue
         text = text_of(path)
         if text is None:
