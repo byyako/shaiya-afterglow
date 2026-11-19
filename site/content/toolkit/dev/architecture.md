@@ -89,7 +89,7 @@ Every change to a client folder (archive edits, patch apply, rollback, compactio
 1. **No game files** in the repository, fixtures, CI artifacts or releases (`cargo xtask guard`). The tools never download anything.
 2. **Never modify an input in place without a backup or an explicit output path.** The exceptions are named: journaled client changes, and `--no-journal` / `compact --in-place` as described above, which the command line warns about. Plain output goes through `shaiya_core::fs::plan_output` and `make_backup`.
 3. **Atomic writes only** (`write_atomic`, `write_atomic_from`).
-4. **Never execute anything from the user's files.** Process starts are limited to two kinds, both on a user action: launching a sibling toolkit program with a path argument, and asking the operating system to open a folder, a log file or a web page in the file manager or default browser (`ctx.open_url`: "Show folder", Help > Open log file, Help > Open data folder, Help > Support the project). No program fetches or sends anything itself.
+4. **Never execute anything from the user's files.** Process starts are limited to two kinds, both on a user action: launching a sibling toolkit program with a path argument, and asking the operating system to open a folder or a log file with its own opener (`shaiya_ui::reveal`: "Show folder", Help > Open log file, Help > Open data folder); a web page (Help > Support the project) goes to the default browser through `ctx.open_url`. No program fetches or sends anything itself.
 5. **Untrusted input:** parsers are bounds-checked (`shaiya_core::bin::Reader`), counts are checked against the remaining bytes, ZIP entries go through `enclosed_name`, decompression is capped to what the index refers to; a malformed file yields an error with file and byte offset, never a panic.
 6. **Raw names stay raw.** Archive names are `Vec<u8>`; display decodes them; writes never re-encode a displayed name.
 7. **No network, no telemetry** in any library or program (`cargo xtask deps-check`).
@@ -108,7 +108,7 @@ GUI: event -> Tasks::spawn(work(&Job)) on a worker thread -> TaskHandle::poll ea
 
 ## What later tools may assume
 
-- New tool = new `crates/<name>` plus a `TOOLS` entry in [`xtask/src/tools.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/xtask/src/tools.rs) ([adding-a-tool.md](adding-a-tool.md)).
+- New tool = new `crates/<name>` plus a `TOOLS` entry in [`xtask/src/tools.rs`](https://github.com/byyako/shaiya-toolkit/blob/main/xtask/src/tools.rs) ([adding-a-tool.md](adding-a-tool.md)).
 - Errors: `shaiya_core::{Error, ErrorKind, Result}`; the CLI maps `ErrorKind` to exit codes ([the shaiya page](../tools/shaiya.md)).
 - Long work: library functions take `job: &shaiya_core::Job`; the GUI runs them through `shaiya_ui::Tasks::spawn`.
 - Writing: `shaiya_core::fs::{plan_output, make_backup, write_atomic, write_atomic_from}`; changes to a client folder go through `shaiya_archive::edit::apply_in_place` and `shaiya_patch::apply_with`, never around them.

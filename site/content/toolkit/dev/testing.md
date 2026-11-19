@@ -7,7 +7,7 @@
 ## Levels
 
 1. **Unit tests** in each crate.
-2. **Known-answer tests for SEED** ([`crates/shaiya-seed/tests/vectors.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/crates/shaiya-seed/tests/vectors.rs)): produced once by a Python reference implementation and committed as hex, with the exact command in a comment.
+2. **Known-answer tests for SEED** ([`crates/shaiya-seed/tests/vectors.rs`](https://github.com/byyako/shaiya-toolkit/blob/main/crates/shaiya-seed/tests/vectors.rs)): produced once by a Python reference implementation and committed as hex, with the exact command in a comment.
 3. **Round trips on synthetic data:** an archive built by `SahBuilder` (versions 0 and 1, nested folders, cp949 names, free entries, a trailer) parses and writes back identically; `wrap(unwrap(x)) == x` for plain and encrypted data of many lengths; patch build (twice gives identical bytes), list, verify and apply on a synthetic client; in-place edits and patch applies followed by rollback restore `data.sah` byte for byte and `data.saf` to its old length; an error or cancel during the append leaves both files as they were; every crash point of the pending marker, compaction and swap is simulated and recovered; rollback is blocked after compaction, swap or a newer change; compaction; a cancelled compaction leaves both files byte-identical.
 4. **Robustness:** truncation at every byte of a small index, SEED file and patch returns an error; a single-bit flip at every byte never panics; a flip inside a SEED body always fails the checksum.
 5. **CLI tests** (`crates/shaiya-cli/tests/{cli,archive,patch,sdata,clients}.rs`) run the real `shaiya` binary (`CARGO_BIN_EXE_shaiya`) with `--data-dir` pointing at a temporary folder, and check text, `--json` keys (parsed with `serde_json`), exit codes, `--dry-run` writing nothing, `@name` resolution and `--help` of every command. A patch end to end: keygen, build, sign, verify, apply with a key, history, rollback, verify against the client.
@@ -37,7 +37,7 @@ SHAIYA_CLIENT=D:\clients\us SHAIYA_SCRATCH=D:\scratch cargo test -p shaiya-matri
 
 ## The version matrix
 
-[`crates/shaiya-matrix-tests`](https://github.com/byyako/shaiya-toolkit/tree/v0.2.0/crates/shaiya-matrix-tests) holds an `EXPECTED` table (client, capability, `OK | fails | Plain | n/a`) that mirrors [../version-matrix.md](../version-matrix.md), one test per capability that walks the clients, and a test that prints the observed table as Markdown. A cell that differs from `EXPECTED` fails, an improvement included, with the message "update EXPECTED and docs/version-matrix.md". Update both in the same commit as the code.
+[`crates/shaiya-matrix-tests`](https://github.com/byyako/shaiya-toolkit/tree/main/crates/shaiya-matrix-tests) holds an `EXPECTED` table (client, capability, `OK | fails | Plain | n/a`) that mirrors [../version-matrix.md](../version-matrix.md), one test per capability that walks the clients, and a test that prints the observed table as Markdown. A cell that differs from `EXPECTED` fails, an improvement included, with the message "update EXPECTED and docs/version-matrix.md". Update both in the same commit as the code.
 
 The T1 rows of the matrix (archive reading, in-place edit and patch apply with rollback on a stub `data.saf`, SData batch work) are listed in [../version-matrix.md](../version-matrix.md); everything that writes does so in a temporary copy.
 

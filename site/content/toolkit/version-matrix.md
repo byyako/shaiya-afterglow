@@ -1,6 +1,6 @@
 # Version matrix
 
-What the toolkit parses on which client. This table mirrors `EXPECTED` and `NUMBERS` in [`crates/shaiya-matrix-tests/src/lib.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/crates/shaiya-matrix-tests/src/lib.rs); the matrix tests fail when a result differs, an improvement included, and the code, the table in the test and this page are updated in the same commit.
+What the toolkit parses on which client. This table mirrors `EXPECTED` and `NUMBERS` in [`crates/shaiya-matrix-tests/src/lib.rs`](https://github.com/byyako/shaiya-toolkit/blob/main/crates/shaiya-matrix-tests/src/lib.rs); the matrix tests fail when a result differs, an improvement included, and the code, the table in the test and this page are updated in the same commit.
 
 Client ids: `us-108` (US patch level 108), and the eight test clients `ru-ep3`, `ru-ep45`, `ru-ep54`, `fr-ep54`, `phoenix-ep63`, `kr-ep8`, `fawkes-v68`, `cn-ep4` (region and episode). `ru-ep54` has an index only: its data file is not available, so every capability that needs file contents is `n/a` there.
 
@@ -46,7 +46,7 @@ Reading the table:
 
 ## SVMap Editor and `shaiya svmap`
 
-Shaiya SVMap Editor and `shaiya svmap` were written for and verified on the US EP4.5 client (patch 108), the original EP4.5 server files and the Afterglow server. Everything else is detected and handled by refusing, warning or a parameter. The assumptions:
+Shaiya SVMap Editor and `shaiya svmap` were written for and verified on the US EP4.5 client (patch 108), the original EP4.5 server files and the Afterglow server. There is no detection of the client version. Every file is checked by whether it reads: a map file that does not read is refused, and a client table that does not read turns off the checks that need it, with a note. The table says what was verified and what happens on other clients. The assumptions:
 
 | Assumption | Verified on | On anything else |
 |---|---|---|

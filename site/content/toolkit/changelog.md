@@ -4,6 +4,33 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-19
+
+### Shaiya Toolkit
+
+- The command palette closes when you click outside it, as well as on Esc.
+- Help > Open log file, Help > Open data folder and Show folder after a build open the file or folder with the system's opener (Explorer, Finder, xdg-open) instead of the web browser.
+- The Tools menu lists Shaiya SVMap Editor, which ships with the toolkit, instead of programs that do not exist.
+
+### Shaiya SVMap Editor
+
+- File > Export may write a file in a folder that holds the client folder (for example the Desktop); a file in or at the client folder stays refused, also through a junction or symbolic link.
+
+- The 3D view's Frame map fits the whole map with its height at the current window shape, so tall small dungeons are no longer cropped. New View menu entries: Top-down 3D view, Level 3D view and 45 degree 3D view.
+
+### Documentation
+
+- The episode claims are exact: there is no detection of the client version; every file is checked by whether it reads (version matrix, FAQ and the SVMap Editor guide).
+- The guides no longer link seven screenshots of the Shaiya Toolkit and one of the Placements tool that are not published; a test in `cargo xtask` keeps every picture in the README and `docs/` pointing at a file in the repository.
+
+### shaiya (CLI)
+
+- `shaiya svmap check --client` (and `spawns`, `bulk`, `wld-check`) refuse a folder that holds no client files without walking it to the end: the look stops after 20,000 entries or 4 folders deep and exits 3.
+
+### Release files
+
+- The README.txt of the command-line zip names only what applies to a command-line program: on Linux the `chmod +x` line, on macOS the `xattr -d com.apple.quarantine` line, with no desktop, driver or app wording. The zip with the desktop programs keeps its text.
+
 ## [0.2.0] - 2026-11-18
 
 ### shaiya (CLI)
@@ -24,7 +51,7 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ### Documentation
 
-- The user guide of Shaiya SVMap Editor ([`docs/tools/svmap-editor.md`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/docs/tools/svmap-editor.md), also its Help window): what it writes, verified episodes and what was checked in the game, install and data folder on all three platforms, free space notes for Install.
+- The user guide of Shaiya SVMap Editor ([`docs/tools/svmap-editor.md`](https://github.com/byyako/shaiya-toolkit/blob/main/docs/tools/svmap-editor.md), also its Help window): what it writes, verified episodes and what was checked in the game, install and data folder on all three platforms, free space notes for Install.
 - Fourteen formats pages: `.svmap` (with its JSON form), `.wld`, world area names, `Map.ini` and `MapWar.ini`, `Obelisk.ini`, `NpcQuest.SData`, `Monster.SData`, `.dg`, `.smod`, textures, `sysmsg-uni.txt` and map names, `TacticsZone.zon`, `mobs.psv`, and the editor's own files. Each has Verified on and Other episodes sections.
 - The version matrix has a section "SVMap Editor and `shaiya svmap`" with the assumptions per episode. README, install, FAQ, getting started and the developer pages describe the second desktop program.
 
@@ -38,7 +65,7 @@ First release: the foundation of the toolkit and the archive and patch tools.
 
 ### shaiya (CLI)
 
-- New `shaiya` program with the global flags `--json`, `-q/--quiet`, `-v/--verbose`, `--progress`, `--data-dir DIR`, and the exit codes documented in [`docs/tools/shaiya.md`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/docs/tools/shaiya.md).
+- New `shaiya` program with the global flags `--json`, `-q/--quiet`, `-v/--verbose`, `--progress`, `--data-dir DIR`, and the exit codes documented in [`docs/tools/shaiya.md`](https://github.com/byyako/shaiya-toolkit/blob/main/docs/tools/shaiya.md).
 - `shaiya info [--hash] <PATH>...`: identifies SAH indexes, SAF data, SEED-encrypted and plain SData, patches and their signature files, and Windows programs (machine, link time); checks the SEED checksum; optional SHA-256 with progress. `shaiya version`.
 - `shaiya archive`: `list`, `stats`, `check` (`--deep`, `--strict`), `index`, `extract`, `cat`, `add`, `replace`, `remove`, `compact`, `diff`, `pack`, `swap`. Case-insensitive glob patterns, `@name` for saved client folders, shadowed entries hidden unless asked for, `-o` for a new archive pair or `--in-place` on a client with a journal, `--dry-run`, JSON for every command.
 - `shaiya patch`: `build` (from folders, loose files, removals or the difference of two archives; deterministic output; optional signing), `list`, `verify` (structure, signature, applied to a client), `apply` (several patches in order, signature required with a key, `--protect`, `--dry-run`), `rollback`, `history` (`--prune`), `keygen`, `sign`, `sign-updater`.
@@ -61,7 +88,7 @@ First release: the foundation of the toolkit and the archive and patch tools.
 - `shaiya-patch`: streaming deterministic builds, listing, verification, planning, journaled apply, and Ed25519 signatures (message format unchanged). `apply` refuses unsafe loose file names before it changes anything; the original `apply` call is kept.
 - `shaiya-clientdata`: read-only readers for client data (archive or folder, `.wld`, `.dg`, `.smod`, SData Monster and NpcQuest, sysmsg, textures); public API unchanged.
 - `shaiya-inspect`: identify and describe a file.
-- `shaiya-ui`: the GUI shell with a headless test harness. `shaiya-testkit` (archive, ZIP, image and PE builders), `shaiya-build`, `shaiya-matrix-tests` (nine new capability rows for the archive and patch tools, see [`docs/version-matrix.md`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/docs/version-matrix.md)) and `xtask` support the build.
+- `shaiya-ui`: the GUI shell with a headless test harness. `shaiya-testkit` (archive, ZIP, image and PE builders), `shaiya-build`, `shaiya-matrix-tests` (nine new capability rows for the archive and patch tools, see [`docs/version-matrix.md`](https://github.com/byyako/shaiya-toolkit/blob/main/docs/version-matrix.md)) and `xtask` support the build.
 
 ### Documentation
 
