@@ -17,6 +17,7 @@ says so; where it is an inference it says that too.
 - **The client side:** the [game.exe pages](client.md): how the client talks to the servers, its engine and game state, every packet it handles, the data formats, and a patch kit for your own `game.exe` (US build, patch level 108).
 - **Running a server:** the [server pages](server.md): Shaiya Afterglow, the open-source server built from these notes; how to run your own,
   its architecture, every setting, and every place it differs from the original.
+- **A tool for your own game data:** [Shaiya Toolkit](toolkit.md), a separate open-source command-line and desktop tool for Shaiya archives, patches, SData files and server maps.
 - **Bugs in the original:** [Known bugs and fixes](original/community-fixes.md), and a [patch kit](server-patches.md) that fixes many of them in
   the EP4.5 `ps_game.exe`.
 
@@ -42,4 +43,4 @@ says so; where it is an inference it says that too.
 
 ## About this site
 
-Independent research. No game files, client or server code, or data tables are distributed. The downloads are two patch kits: scripts and the lists of bytes they change, applied to your own copy of `ps_game.exe` or `game.exe`. Shaiya and its trademarks belong to their owners.
+Independent research. No game files, client or server code, or data tables are distributed. The downloads are two patch kits: scripts and the lists of bytes they change, applied to your own copy of `ps_game.exe` or `game.exe`. Shaiya and its trademarks belong to their owners. The Shaiya Toolkit tab is a copy of that project's documentation; its downloads are on its GitHub releases page.

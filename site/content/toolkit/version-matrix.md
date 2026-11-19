@@ -1,0 +1,68 @@
+# Version matrix
+
+What the toolkit parses on which client. This table mirrors `EXPECTED` and `NUMBERS` in [`crates/shaiya-matrix-tests/src/lib.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.2.0/crates/shaiya-matrix-tests/src/lib.rs); the matrix tests fail when a result differs, an improvement included, and the code, the table in the test and this page are updated in the same commit.
+
+Client ids: `us-108` (US patch level 108), and the eight test clients `ru-ep3`, `ru-ep45`, `ru-ep54`, `fr-ep54`, `phoenix-ep63`, `kr-ep8`, `fawkes-v68`, `cn-ep4` (region and episode). `ru-ep54` has an index only: its data file is not available, so every capability that needs file contents is `n/a` there.
+
+| Capability | us-108 | ru-ep3 | ru-ep45 | ru-ep54 | fr-ep54 | phoenix-ep63 | kr-ep8 | fawkes-v68 | cn-ep4 |
+|---|---|---|---|---|---|---|---|---|---|
+| index entries | 19,939 | 21,523 | 23,533 | 24,745 | 24,599 | 30,340 | 34,419 | 48,119 (v1) | 20,418 |
+| `Index::parse` | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `to_bytes` byte-identical | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `inspect` on data.sah | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `seed::unwrap` + CRC, every SData | OK | OK | OK | n/a | OK | OK | OK | OK | Plain |
+| `wrap(unwrap(x)) == x`, every SData | OK | OK | OK | n/a | OK | OK | OK | OK | OK (plain) |
+| clientdata `Monsters::parse` | OK | OK | OK | n/a | OK | OK | fails | fails | fails |
+| clientdata `NpcQuest::parse` | OK | OK | OK | n/a | OK | OK | fails | fails | OK |
+| `inspect` on game.exe (PE) | OK | OK | OK | n/a | OK | OK | OK | OK | OK |
+| `archive_visible_count` (files minus shadowed) | OK 19,939 | OK 21,523 | OK 23,533 | OK 24,745 | OK 24,599 | OK 30,340 | OK 34,418 | OK 48,118 | OK 20,418 |
+| `archive_check_index` (index-only check: 0 problems; the number is the count of `shadowed` warnings) | OK 0 | OK 0 | OK 0 | OK 0 | OK 0 | OK 0 | OK 1 | OK 1 | OK 0 |
+| `archive_free_list` (free-list entries preserved by an in-place edit) | OK 0 | OK 0 | OK 507 | OK 500 | OK 500 | OK 0 | OK 0 | OK 630 | OK 500 |
+| `archive_data_end` (`max(offset + length)`, 64-bit; past 4 GiB on fawkes) | OK | OK | OK | OK | OK | OK | OK | OK 6,645,531,195 | OK |
+| `archive_diff_self` (`diff --quick` of the index with itself: all same) | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `archive_edit_rollback_stub` (in-place add of 3 files including a code page 949 name, replace 1, remove 1 on a copy of the real index with an empty `data.saf`; rollback restores `data.sah` byte for byte and `data.saf` to length 0) | OK | OK | OK | OK | OK | OK | OK | OK (v1) | OK |
+| `patch_apply_rollback_stub` (the same through a synthetic patch with a loose file) | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| `sdata_batch_check` (`sdata check` over every SData file) | OK | OK | OK | n/a | OK | OK | OK | OK | Plain |
+| `sdata_like_roundtrip` (decrypt, then `encrypt --like` the originals: byte-identical) | OK | OK | OK | n/a | OK | OK | OK | OK | OK (plain stays plain) |
+| clientdata `Wld::parse`, every `world/*.wld` | OK 83 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `wld_raw` writes every `.wld` back byte-identical | OK 83 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `area_txt` writes every `world/*.txt` back byte-identical | OK 33 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| gatekeepers: 3 gates each, map ids 0..=255, finite positions (the number is the count of gatekeepers) | OK 61 | OK 61 | OK 72 | n/a | OK 72 | OK 106 | fails | fails | OK 61 |
+| sysmsg has text for the distinct map-name message ids of the EP4.5 table (the number is the message ids with text, of 47) | OK 47 | OK 47 | OK 47 | n/a | OK 47 | OK 47 | OK 47 | OK 47 | OK 44 |
+
+Reading the table:
+
+- **fails** asserts that parsing returns an error (the right failure mode for a layout this version does not know); a future schema fix shows up as a test asking for the table to be updated.
+- **Plain**: every SData of that client is stored without the SEED wrapper.
+- **n/a**: the file is not part of the test client.
+- **OK 19,939** and similar: the test asserts that exact number. Other counts (for example zero-length files) are printed by the matrix run, not asserted.
+- Index entries counts every file entry; visible count removes the shadowed ones (one on kr-ep8 and on fawkes-v68, which is the `archive_check_index` number).
+- The `fawkes-v68` index is version 1.
+- The `Monsters` and `NpcQuest` rows are the layouts of the original client generation; later episodes change them. Schema support for those is planned work.
+- The two `_stub` rows edit a copy of each client's real index against an empty `data.saf`, so no client file is changed and no client contents are needed. Archive operations that need a full `data.saf` (check with the data file, extract, compaction, swap) are covered by synthetic tests and, for one client you supply yourself, by the opt-in tests in [dev/testing.md](dev/testing.md#opt-in-variables).
+- World files are not part of the eight test clients (they hold SData files and `sysmsg-uni.txt` only), so the `.wld` and `world/*.txt` rows are `n/a` there; only the US client's full `data.saf` measures them.
+- The gatekeeper row is `fails` where `NpcQuest::parse` fails (kr-ep8, fawkes-v68), and `n/a` where there is no file (ru-ep54). The gates were not measured on those two clients: `NpcQuest::parse` fails first there (the layout differs from the original generation's), so the gate row says `fails`.
+- The map-name row measures the presence of text for the distinct map-name message ids of the EP4.5 table (47 message ids covering 67 map ids), not its correctness; the cn-ep4 sysmsg lacks text for three of them.
+
+## SVMap Editor and `shaiya svmap`
+
+Shaiya SVMap Editor and `shaiya svmap` were written for and verified on the US EP4.5 client (patch 108), the original EP4.5 server files and the Afterglow server. Everything else is detected and handled by refusing, warning or a parameter. The assumptions:
+
+| Assumption | Verified on | On anything else |
+|---|---|---|
+| `.svmap` layout ([svmap.md](formats/svmap.md)) | the 77 original EP4.5 server maps, Afterglow | The reader must end at the last byte. A file that does not parse is refused (editor: an error, `shaiya svmap`: exit 3). EP3 and EP5.4 maps are reported to share the layout: unverified. |
+| `.wld` layout ([wld.md](formats/wld.md)) | US EP4.5, 83 of 83 byte-identical | Checked per file. A file that does not write back stays read-only on the client side, and `shaiya svmap wld-check` names it (exit 1 or 3). |
+| `world/<id>.txt` ([area-txt.md](formats/area-txt.md)) | US EP4.5 | A line-preserving model: lines it does not understand are kept. |
+| Name code page cp949 | US EP4.5 | A parameter in the editor's Preferences: cp949, Shift-JIS, GBK or Windows-1252. |
+| `Monster.SData` and `NpcQuest.SData` layouts, with the gatekeeper gates ([monster.md](formats/monster.md), [npcquest.md](formats/npcquest.md)) | US EP4.5. Both parse on ru-ep3, ru-ep45, fr-ep54 and phoenix-ep63, and NpcQuest on cn-ep4. | A parse failure turns off the rules that need the table, with one note. `Monster.SData` fails on kr-ep8, fawkes-v68 and cn-ep4, and `NpcQuest.SData` on kr-ep8 and fawkes-v68 (the matrix rows above). |
+| The table of map names, mirrored from the EP4.5 client ([sysmsg.md](formats/sysmsg.md)) | US EP4.5 patch 108 | Used for display and for the info rule `map-no-name`, never to decide a write. On another client the names and that rule may be wrong, and a note says so. Without a client the map number is shown. |
+| Map id limits: `MapCount` for the original server, 0 to 255 except 200 for Afterglow | the original server, Afterglow | The Target server setting. Other server builds are unverified. |
+| The client forces size 1600 on map 70, and ids 100 to 200 limit item use | US EP4.5 | The wizard warnings say "on the EP4.5 client". |
+| Field chunk textures: `_L.dds` 1024 DXT1 and `_A<k>.dds` 256 DXT5, the headers of the original files ([textures.md](formats/textures.md)) | US EP4.5 (map 110 loads) | The wizard note says the files follow the EP4.5 layout and other episodes are unverified. |
+| Loose files lose to the archive | US EP4.5 | Copy loose refuses every path the archive holds, which is safe for either order. |
+| `data.sah` with a header | all nine matrix clients | A `data.sah` without a header is refused by Install. Use an extracted folder to read it. |
+| Minimap `interface/MiniMap/<id>.tga`, 512 x 512 | US EP4.5 | Written only when ticked. |
+
+When a client opens, the editor (on the client chip) and `shaiya svmap check`, `spawns` and `bulk` (as `note:` lines and in the JSON `notes`) say when `Monster.SData` or `NpcQuest.SData` is missing or did not read with the EP4.5 layout, and how many ids of the map-name table the client's `sysmsg-uni.txt` lacks. What was checked in the game and what was not is in [the editor guide](tools/svmap-editor.md#what-was-checked-in-the-game).
+
+Run it on your own copies: [dev/testing.md](dev/testing.md#the-version-matrix).
