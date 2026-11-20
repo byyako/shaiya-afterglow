@@ -16,6 +16,14 @@ shaiya patch build -o ps0110.patch --files changed --loose loose --remove remove
 
 All three inputs are optional, but at least one is needed.
 
+**Only the changed files.** When `changed/` is a whole mod folder, add `--only-changed CLIENT` (a client folder or `@name`) and the files that are already identical in that client's archive (same size and same SHA-256) are left out of the patch. They are listed on stderr, so you can see what was skipped, and the client is only read:
+
+```
+shaiya patch build -o ps0110.patch --files changed --only-changed C:\Games\Shaiya
+```
+
+In Shaiya Toolkit's Patch builder the same thing is the box "Leave out files that are already the same in NAME", on when a client is selected; the contents table shows those files as "same, left out". The Toolkit makes this comparison for whatever the contents come from (a folder, pending changes or the difference of two archives), while `shaiya patch build --diff` refuses `--only-changed`. If nothing differs, the patch is empty and the builder says so.
+
 **From the difference of two archives.** When you have the old and the new `data.sah`/`data.saf` (two client folders, or a stock pair and your edited one):
 
 ```
@@ -47,9 +55,19 @@ Build stops, listing every offender at once (exit 4), when a name cannot work:
 - a loose file called `data.sah`, `data.saf` or another file the toolkit manages, one inside `shaiya-toolkit-backups`, or one with a `..` or absolute path;
 - a loose file whose name ends in `.shaiya-tmp`.
 
-## 4. Sign it (recommended)
+## Checks before files go in
 
-Signing lets a client or updater accept only patches that you made.
+Before an edit or a build, the toolkit looks at each file and prints what it finds as a warning; nothing is blocked. Shaiya Toolkit lists the same findings in the Add dialog and the Patch builder (and asks once for a file that is SEED-encrypted twice or whose checksum fails: **Add anyway** in the Add dialog, **Build anyway** in the Patch builder, **Publish anyway** in Publish). The full table is in [Checks before files go in](../tools/shaiya.md#checks-before-files-go-in).
+
+- `sdata-double-encrypted`: the SData file was encrypted twice (its decrypted body is SEED-encrypted again). Decrypting it once with `shaiya sdata decrypt` gives the singly encrypted file.
+- `sdata-crc-bad`: the SEED checksum fails or the wrapper is damaged.
+- `sdata-state-differs`: you are putting a plain SData where the client's copy is encrypted, or the reverse. Some clients store theirs plain, so this is advice only; `sdata encrypt --like "@name"` takes the form from the client (see [SData files](sdata-files.md)).
+- `texture-unreadable`: a `.dds` or `.tga` the toolkit's reader cannot open. The game may still read it; open it in an image editor to be sure.
+- `empty-file`: the file has no bytes.
+
+## 4. Optional: sign it
+
+Optional. The original updater does not check signatures, so a patch works without one. Sign only if you run an updater that requires signed patches: signing lets it accept only patches that you made.
 
 ```
 shaiya patch keygen --secret secret.key --public public.key
@@ -82,7 +100,20 @@ To test several patches in order, give them all to one command: `shaiya patch ap
 
 ## 6. Publish
 
-Upload `psNNNN.patch` (and `psNNNN.patch.sig` if you use signatures) to your patch server the way your updater expects, and raise the server's version number so it hands out the new patch. This toolkit does not upload anything and has no network code. Keep the exact files you published; if you need to prove which bytes went out, `shaiya info --hash ps0110.patch` prints the SHA-256.
+For the original updater a patch is published by two things on the web server: the file `Shaiya/patch/psNNNN.patch` and a higher `PatchFileVersion` in `Shaiya/UpdateVersion.ini` ([the files](../formats/version-ini.md)). `shaiya patch publish` prepares both in a folder, which you then upload the way you always do. The toolkit has no network code and uploads nothing.
+
+```
+shaiya patch publish ps0110.patch --to server-files --check-version 3 --dry-run
+shaiya patch publish ps0110.patch --to server-files --check-version 3
+```
+
+- The first line shows the plan and writes nothing. The second copies `ps0110.patch` to `server-files/Shaiya/patch/`, raises `PatchFileVersion` in `server-files/Shaiya/UpdateVersion.ini` (a new file gets `CheckVersion`, `UpdaterVersion` 1 and the number) and reads every written file back. `--layout flat` puts the ini and the patches in the folder itself; `--updater-version N` sets `UpdaterVersion`.
+- With an existing `UpdateVersion.ini` in the folder, `--check-version` can be left out: the file's value is kept. A different value is refused unless you add `--new-check-version`, because every player's updater then tells them to reinstall the game.
+- Give several patches in one go (`ps0110.patch ps0111.patch`); they are published in number order. A number that leaves a gap after `PatchFileVersion` is refused, and so is a different file under a name that is already in the folder: a published patch is never replaced, ship the fix as the next number. Publishing the same file again changes nothing.
+- A destination that is a client folder (a saved client, or a folder with `data.sah` and `data.saf` in or above it) is refused: this writes into a server folder only.
+- Shaiya Toolkit does the same in the Patch builder, section **Publish for the regular updater** (also the Start page's **Publish a patch**): add the patches (or **Use the patch just built**), choose the server folder, **Check the plan**, then **Publish**. The confirmation shows the Changes, Writes, Undo and Game rows; there is no undo, and the Undo row names the ini values you would set back by hand.
+
+Keep the exact files you published; if you need to prove which bytes went out, `shaiya info --hash ps0110.patch` prints the SHA-256. Players on the original updater ignore `remove.txt`, so a patch that only removes files does nothing for them (`publish` warns).
 
 ## Common problems
 

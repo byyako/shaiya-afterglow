@@ -247,8 +247,10 @@ nav:
           - SData files: toolkit/guides/sdata-files.md
           - Undo and recovery: toolkit/guides/undo-and-recovery.md
       - Formats:
+          - Overview: toolkit/formats/home.md
           - Archive: toolkit/formats/archive.md
           - Patch: toolkit/formats/patch.md
+          - Version.ini and UpdateVersion.ini: toolkit/formats/version-ini.md
           - SData wrapper: toolkit/formats/sdata-wrapper.md
           - SVMap (.svmap): toolkit/formats/svmap.md
           - World (.wld): toolkit/formats/wld.md
@@ -257,6 +259,8 @@ nav:
           - Obelisk.ini: toolkit/formats/obelisk-ini.md
           - NpcQuest.SData: toolkit/formats/npcquest.md
           - Monster.SData: toolkit/formats/monster.md
+          - Item.SData: toolkit/formats/item-sdata.md
+          - Skill.SData: toolkit/formats/skill-sdata.md
           - Dungeon floors (.dg): toolkit/formats/dg.md
           - Models (.smod): toolkit/formats/smod.md
           - Textures: toolkit/formats/textures.md
@@ -264,6 +268,7 @@ nav:
           - TacticsZone.zon: toolkit/formats/tacticszone-zon.md
           - Afterglow mobs.psv: toolkit/formats/mobs-psv.md
           - "SVMap Editor's own files": toolkit/formats/svmap-editor-files.md
+          - Toolkit files in a client folder: toolkit/formats/toolkit-files.md
       - Version matrix: toolkit/version-matrix.md
       - FAQ: toolkit/faq.md
       - Developer docs:

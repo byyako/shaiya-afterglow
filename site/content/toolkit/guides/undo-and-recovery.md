@@ -17,6 +17,8 @@ Archive edits (`archive add|replace|remove --in-place`, Shaiya Toolkit "Apply to
 
 If anything fails or you cancel before step 6, `data.saf` is cut back to its old length and nothing else has changed.
 
+Shaiya Toolkit shows what a change will do before it does it: every confirmation that changes a client folder lists **Changes**, **Writes**, **Undo** and **Game** (see [the toolkit page](../tools/toolkit.md#confirmations-and-prompts)). The **Undo** row says whether the change can be rolled back and how, or "no undo".
+
 ## What is kept, and where
 
 | Item | Where | Made by | Notes |
@@ -43,7 +45,7 @@ shaiya patch rollback "@us"
 - cuts `data.saf` back to its length before the change,
 - puts back the loose files the change overwrote and deletes the ones it created.
 
-`--dry-run` says what it would do. In Shaiya Toolkit use **Apply & history > Roll back...**. Rolling back several changes means rolling back the newest first, then the next.
+`--dry-run` says what it would do. In Shaiya Toolkit use the toolbar button **Undo last change**, Edit > **Undo last applied change (roll back)...** or **Apply & history > Roll back...**; all three open the same confirmation for the newest change, and when it cannot be rolled back they are greyed out with the reason as hover text. Rolling back several changes means rolling back the newest first, then the next.
 
 The journal stays and is marked `rolled back`. `shaiya patch history --prune N` deletes all but the newest N journals; a pruned change can no longer be rolled back.
 
@@ -68,9 +70,9 @@ If the power fails or the process is killed during a change, a file named **`dat
 
 - `removed the unfinished change ...`: the index had not been replaced yet; `data.saf` was cut back. Nothing changed.
 - `finished the interrupted change ...; shaiya patch history CLIENT shows it and shaiya patch rollback CLIENT can undo it`: the index was already replaced; the loose files were written and the journal marked applied.
-- `finished the interrupted rollback of ...` / `an interrupted rollback of ... had not started`.
+- `finished the interrupted rollback of ...` / `an interrupted rollback of ... had not started`. When the change wrote only loose files, the journal decides: while it still says applied the rollback is finished, and a file you edited in between is saved as `<name>.bak` (or `<name>.<UTC>.bak` when that name exists) before it is overwritten or removed, and the note names it. If the journal folder is missing, recovery stops with an error and keeps `data.toolkit-pending`. If the journal already says rolled-back, the marker is removed with the note `an interrupted rollback of ... had already finished; the marker was removed`. A journal still marked applied that names a backup path outside its own folder is refused with an error and nothing is changed.
 
-Nothing for you to do. The same applies to compaction (`data.sah.compact`, `data.saf.compact`, `data.compact-commit`) and archive swaps (`data.swap-journal`): they are completed or discarded automatically before the next write.
+Otherwise there is nothing for you to do. The same applies to compaction (`data.sah.compact`, `data.saf.compact`, `data.compact-commit`) and archive swaps (`data.swap-journal`): they are completed or discarded automatically before the next write.
 
 ### When the marker cannot be resolved
 
