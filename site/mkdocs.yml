@@ -245,6 +245,7 @@ nav:
           - Mod game files: toolkit/guides/mod-files.md
           - Make a patch: toolkit/guides/make-a-patch.md
           - SData files: toolkit/guides/sdata-files.md
+          - Replacing an animation: toolkit/guides/replacing-an-animation.md
           - Undo and recovery: toolkit/guides/undo-and-recovery.md
           - Client health and clean-up: toolkit/guides/client-health.md
       - Formats:
@@ -264,6 +265,12 @@ nav:
           - Skill.SData: toolkit/formats/skill-sdata.md
           - Dungeon floors (.dg): toolkit/formats/dg.md
           - Models (.smod): toolkit/formats/smod.md
+          - Animations (.ANI): toolkit/formats/ani.md
+          - Skinned meshes (.3DC): toolkit/formats/3dc.md
+          - Vertex-animated models (.VANI): toolkit/formats/vani.md
+          - Building motion (.MANI): toolkit/formats/mani.md
+          - .3DO meshes: toolkit/formats/3do.md
+          - Effect meshes (.3DE): toolkit/formats/3de.md
           - Textures: toolkit/formats/textures.md
           - sysmsg and map names: toolkit/formats/sysmsg.md
           - TacticsZone.zon: toolkit/formats/tacticszone-zon.md

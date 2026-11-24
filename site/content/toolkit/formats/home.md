@@ -23,6 +23,12 @@ Every file format the toolkit reads or writes has a page here. A page says what 
 | Server `Obelisk.ini` | [obelisk-ini.md](obelisk-ini.md) | the editor, `shaiya svmap check --server-data` | not written | the original US EP4.5 server file |
 | Dungeon floors (`.dg`) | [dg.md](dg.md) | `shaiya-clientdata`: the editor | not written | US EP4.5: 44 files to the last byte |
 | Models (`.smod`) | [smod.md](smod.md) | `shaiya-clientdata`: the editor | not written | US EP4.5: 1,355 of 1,355 to the last byte |
+| Animations (`.ANI`) | [ani.md](ani.md) | `shaiya-clientdata`: `Ani::parse`, `validate`, `rig_check`; `shaiya anim export`; Shaiya Toolkit's Archive tab previews and plays it | `shaiya anim import` (from the toolkit's JSON); `Ani::to_bytes` builds bytes in memory for the tests | US EP4.5: 3,509 of 3,509 read to the last byte and write back byte for byte; the eight other matrix clients are index only (files counted, none read) |
+| Skinned meshes (`.3DC`) | [3dc.md](3dc.md) | `shaiya-clientdata`: `C3dc::parse`; `shaiya anim export`; Shaiya Toolkit's Archive tab previews it at rest and uses it as an animation's mesh | `shaiya anim import` (from the toolkit's JSON); `C3dc::to_bytes` builds bytes in memory for the tests | US EP4.5: 2,431 of 2,431 read to the last byte and write back byte for byte; the eight other matrix clients are index only (files counted, none read) |
+| Vertex-animated models (`.VANI`) | [vani.md](vani.md) | `shaiya-clientdata`: `Vani::parse`; `shaiya anim export`; Shaiya Toolkit's Archive tab previews and plays it, `shaiya anim info` describes it | `shaiya anim import` (from the toolkit's JSON); `Vani::to_bytes` builds bytes in memory for the tests | US EP4.5: 66 of 66 read to the last byte and write back byte for byte; the eight other matrix clients are index only (files counted, none read) |
+| Building motion (`.MANI`) | [mani.md](mani.md) | `shaiya-clientdata`: `Mani::parse`; `shaiya anim export`; Shaiya Toolkit's Archive tab shows its fields, `shaiya anim info` describes it; every field meaning is inferred | `shaiya anim import` (from the toolkit's JSON); `Mani::to_bytes` builds bytes in memory for the tests | US EP4.5: 23 of 23 (108 bytes each) read and write back byte for byte; the nine indexes list only 108-byte files; the eight other matrix clients are index only (files counted, none read) |
+| `.3DO` meshes | [3do.md](3do.md) | `shaiya-clientdata`: `Mesh3do::parse`; `shaiya anim export`; Shaiya Toolkit's Archive tab previews it (the one file with frames plays), `shaiya anim info` describes it; the frame rate is inferred | `shaiya anim import` (from the toolkit's JSON); `Mesh3do::to_bytes` builds bytes in memory for the tests | US EP4.5: 271 of 271 read to the last byte and write back byte for byte (one file has frames); the eight other matrix clients are index only (files counted, none read) |
+| Effect meshes (`.3DE`) | [3de.md](3de.md) | `shaiya-clientdata`: `Mesh3de::parse`; `shaiya anim export`; Shaiya Toolkit's Archive tab previews it (frames are listed, not played), `shaiya anim info` describes it; two layouts, the frame fields are inferred | `shaiya anim import` (from the toolkit's JSON); `Mesh3de::to_bytes` builds bytes in memory for the tests | US EP4.5: 467 of 469 read to the last byte and write back byte for byte, 2 are refused (named on the page); the eight other matrix clients are index only (files counted, none read) |
 | Textures (DDS, TGA) | [textures.md](textures.md) | `shaiya-clientdata`, the Archive tab's preview, the checks before files go in | the editor writes light maps, masks and a minimap for new maps | US EP4.5; the orientation of the minimap and the chunk layout of a blank field were not checked in the game |
 | `sysmsg-uni.txt` and map names | [sysmsg.md](sysmsg.md) | `shaiya-clientdata`: the editor, `shaiya svmap` | not written | US EP4.5 patch 108; text for 47 of 47 ids on every matrix client that has the file, 44 on `cn-ep4` |
 | `TacticsZone.zon` | [tacticszone-zon.md](tacticszone-zon.md) | `shaiya-clientdata`: the editor | not written | US EP4.5: 35 areas to the last byte |
@@ -36,12 +42,6 @@ These extensions are in the archives of the nine matrix clients and no page cove
 
 | Extension | `us-108` | Range over nine clients | Clients with any | Planned for |
 |---|---|---|---|---|
-| `.3DC` | 2,431 | 2,317 to 6,534 | 9 | 0.4.0 animations |
-| `.3DO` | 271 | 271 to 514 | 9 | 0.4.0 animations |
-| `.3DE` | 469 | 469 to 1,344 | 9 | 0.4.0 animations |
-| `.ANI` | 3,509 | 3,429 to 5,951 | 9 | 0.4.0 animations |
-| `.VANI` | 66 | 66 to 141 | 9 | 0.4.0 animations |
-| `.MANI` | 23 | 23 to 64 | 9 | 0.4.0 animations |
 | `.EFT` | 446 | 423 to 969 | 9 | 0.5.0 effects |
 | `.SEFF` | 4 | 4 to 5 | 9 | 0.5.0 effects |
 | `.FX` | 0 | 0 to 6 | 2 | 0.5.0 effects |
@@ -75,6 +75,6 @@ These extensions are in the archives of the nine matrix clients and no page cove
 
 Two extensions are only partly covered. `.TXT` (35 files in `us-108`, 33 to 567): `world/<id>.txt` is [area-txt.md](area-txt.md) and `sysmsg-uni.txt` is [sysmsg.md](sysmsg.md); no other text file has a page. `.SData` (8 files in `us-108`, 8 to 71): the four tables above and the [wrapper](sdata-wrapper.md) are documented; every other table is shown as hex, except NpcSkill, which a skill layout reads ([version matrix](../version-matrix.md)).
 
-The extensions that have a page are `.DDS` and `.TGA` ([textures.md](textures.md)), `.SMOD`, `.WLD`, `.DG` and `.ZON` (first table). `.SVMAP` is the server's file ([svmap.md](svmap.md)); four matrix clients also hold some in their archives (56, 5, 98 and 16 files).
+The extensions that have a page are `.DDS` and `.TGA` ([textures.md](textures.md)), `.SMOD`, `.WLD`, `.DG`, `.ZON`, `.ANI`, `.3DC`, `.VANI`, `.MANI`, `.3DO` and `.3DE` (first table). `.SVMAP` is the server's file ([svmap.md](svmap.md)); four matrix clients also hold some in their archives (56, 5, 98 and 16 files).
 
-A format moves from this table to the first one when it has a page with a "Verified on" paragraph and the toolkit reads it. [Editing these docs](https://github.com/byyako/shaiya-toolkit/blob/main/docs/dev/docs-site.md) says how pages are added.
+A format moves from this table to the first one when it has a page with a "Verified on" paragraph and the toolkit reads it. [Editing these docs](https://github.com/byyako/shaiya-toolkit/blob/v0.4.1/docs/dev/docs-site.md) says how pages are added.

@@ -31,11 +31,11 @@ The `README.txt` inside each zip carries the same notice as the repository READM
 
 | Item | Budget |
 |---|---|
-| `shaiya.exe` (command line), release, Windows x86_64 | 6 MB (measured 3,871,744 bytes, 0.3.0) |
-| `shaiya-toolkit.exe` (GUI), release, Windows x86_64 | 20 MB (measured 14,648,832 bytes, 0.3.0) |
-| `shaiya-svmap-editor.exe` (GUI), release, Windows x86_64 | 20 MB (measured 17,984,000 bytes, 0.3.0) |
-| `shaiya-toolkit` zip (all three programs), Windows x86_64 | 17,000,000 bytes (measured 14,572,200 bytes, 0.3.0) |
-| `shaiya` zip (command line only), Windows x86_64 | 3,000,000 bytes (measured 1,722,625 bytes, 0.3.0) |
+| `shaiya.exe` (command line), release, Windows x86_64 | 6 MB (measured (0.4.1 dry run) 4,744,704 bytes) |
+| `shaiya-toolkit.exe` (GUI), release, Windows x86_64 | 20 MB (measured (0.4.1 dry run) 15,938,560 bytes) |
+| `shaiya-svmap-editor.exe` (GUI), release, Windows x86_64 | 20 MB (measured (0.4.1 dry run) 18,051,584 bytes) |
+| `shaiya-toolkit` zip (all three programs), Windows x86_64 | 17,000,000 bytes (measured (0.4.1 dry run) 15,359,516 bytes) |
+| `shaiya` zip (command line only), Windows x86_64 | 3,000,000 bytes (measured (0.4.1 dry run) 2,016,966 bytes) |
 | SAH parse of a 48,000-file index | under 150 ms (release) |
 | SAF handling | never loaded whole; buffers of at most 1 MiB |
 | SEED decrypt or encrypt | at least 40 MB/s single thread (release) |
@@ -48,4 +48,4 @@ The `README.txt` inside each zip carries the same notice as the repository READM
 
 `ci.yml` runs on every push and pull request: `checks` (guard, notices, deps-check, clippy) and the tests on Ubuntu and Windows; macOS runs on pushes to `main`, pull requests, tags and manual runs. The real-window smoke step on Windows is non-blocking until it has passed on three consecutive runs. `docs.yml` builds the site on pull requests and publishes it to GitHub Pages from `main` and from `v*` tags.
 
-One-time owner steps for Pages: Settings > Pages > Source = GitHub Actions; Settings > Environments > `github-pages` > add a deployment tag rule `v*` (`main` stays). The Pages site is public even if the repository is private, and on a private repository Pages needs a paid plan, so the deploys fail (red) until the repository is public and Pages is enabled. See [docs-site.md](https://github.com/byyako/shaiya-toolkit/blob/main/docs/dev/docs-site.md#publishing).
+One-time owner steps for Pages: Settings > Pages > Source = GitHub Actions; Settings > Environments > `github-pages` > add a deployment tag rule `v*` (`main` stays). The Pages site is public even if the repository is private, and on a private repository Pages needs a paid plan, so the deploys fail (red) until the repository is public and Pages is enabled. See [docs-site.md](https://github.com/byyako/shaiya-toolkit/blob/v0.4.1/docs/dev/docs-site.md#publishing).

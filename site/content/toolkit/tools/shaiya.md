@@ -10,6 +10,7 @@ shaiya [GLOBAL FLAGS] <COMMAND> [ARGS]
 | [`archive`](#shaiya-archive) | List, check, extract, edit, compare, pack, swap `data.sah` / `data.saf` |
 | [`patch`](#shaiya-patch) | Build, verify, apply and roll back `psNNNN.patch` files; sign them |
 | [`sdata`](#shaiya-sdata) | Describe, check, decrypt and encrypt SData files; show a table as CSV or JSON |
+| [`anim`](#shaiya-anim) | Describe `.ANI`, `.3DC`, `.VANI`, `.MANI`, `.3DO` and `.3DE` files and check `.ANI` files; compare a candidate `.ANI`'s skeleton with the file it replaces; export the six formats to JSON and import the JSON back |
 | [`svmap`](#shaiya-svmap) | Server map files (`.svmap`): check, dump, build, round trip, compare; check a client's `.wld` files; spawn report; bulk-edit dry run |
 | [`clients`](#shaiya-clients) | The saved "my client folders" list (`@name`) |
 | [`version`](#shaiya-version) | Version, git revision, target |
@@ -47,7 +48,7 @@ They may come before or after the command.
 - **Shadowed entries.** When two entries have the same name (any case) in one folder, the client loads the later one; the earlier is *shadowed*. Commands show only visible files; `--include-shadowed` adds the others (extract names them `name~shadowed-N.ext`). See [the archive format](../formats/archive.md#shadowing).
 - Archive paths are shown with `/`, matched case-insensitively, and handled in code page 949 in the archive.
 - Human output goes to **stdout** (one record per line for listings; summaries go to stderr); progress, notes, warnings and errors go to **stderr** (`error: <message>`, optional `hint: <text>` lines).
-- **`--json`**: stdout holds exactly one JSON value, the result object or an error object, for example `{"error": {"kind": "format", "message": "Item.SData: SEED checksum failed (at byte 40)", "file": "Item.SData", "offset": 40}}`. The error kinds are `io`, `format`, `unsupported`, `refused`, `cancelled`, plus `usage` (exit 2) and `internal` (exit 5) from `shaiya svmap`. Keys are snake_case, sizes are integers in bytes, hashes lower-case hex, times ISO-8601 UTC, archive paths use `/`. Adding a key is not a breaking change; renaming or removing one is (CHANGELOG "Breaking").
+- **`--json`**: stdout holds exactly one JSON value, the result object or an error object, for example `{"error": {"kind": "format", "message": "Item.SData: SEED checksum failed (at byte 40)", "file": "Item.SData", "offset": 40}}`. The error kinds are `io`, `format`, `unsupported`, `refused`, `cancelled`, plus `usage` (exit 2) and `internal` (exit 5) from `shaiya svmap`, `shaiya anim export` and `shaiya anim import`. Keys are snake_case, sizes are integers in bytes, hashes lower-case hex, times ISO-8601 UTC, archive paths use `/`. Adding a key is not a breaking change; renaming or removing one is (CHANGELOG "Breaking").
 - Progress line (stderr, at most 10 updates per second): `[stage]  45%  900.0 MB / 2.0 GB  120.0 MB/s  ETA 8 s`, shown for jobs over 64 MiB or 2 seconds.
 - Output files are written atomically (temporary file, then rename), so an interrupted run leaves the target as it was and at most a `*.shaiya-tmp` file.
 - On Windows, when `shaiya.exe` is started by double-click, it prints the help and "This is a command-line program. Open a terminal and run `shaiya --help`." and waits for Enter.
@@ -63,8 +64,12 @@ They may come before or after the command.
 | `sdata-state-differs` | A `*.SData` file is plain where the copy already in the client's archive is encrypted, or the reverse (`archive add` and `archive replace` only; a patch has no client copy to compare with) |
 | `texture-unreadable` | A `*.dds` or `*.tga` file whose header the toolkit's own texture reader refuses; the game may still accept it |
 | `empty-file` | The file is 0 bytes |
+| `anim-unreadable` | A `*.ani` file the toolkit's own reader does not read to its last byte; the game may still accept it |
+| `anim-invalid` | A `*.ani` file that reads but has validation errors (the [animation checks](../formats/ani.md#what-the-toolkit-checks-validation-codes)): "N validation errors, first: CODE at bone I" |
+| `anim-rig-differs` | A `*.ani` file whose skeleton (bone count, parents or reference matrices) differs from the file it replaces; meshes are matched to bones by index, so a replacement must keep the skeleton. `archive add` and `archive replace` only; the Toolkit asks before queueing it, the command line only warns |
+| `anim-first-field-differs` | A `*.ani` file whose first field differs from the file it replaces (inferred: the start key; not checked in the game); only a warning |
 
-Only the file name's extension decides which files are looked at (`.SData`, `.dds`, `.tga` in any letter case). The checks read the file once and do not parse SData tables.
+Only the file name's extension decides which files are looked at (`.SData`, `.dds`, `.tga`, `.ani` in any letter case). The checks read the file once and do not parse SData tables. The rig check compares with the copy already in the client's archive (`archive add` and `archive replace` only; a patch has no client copy, so it gets `anim-unreadable` and `anim-invalid` but no rig check, and a copy that does not read gives no rig check).
 
 ## Exit codes
 
@@ -74,8 +79,8 @@ Only the file name's extension decides which files are looked at (`.SData`, `.dd
 | 1 | The answer is "no": differences found, a check, a CRC or a verification failed. |
 | 2 | Usage error (unknown flag, missing argument). |
 | 3 | Input error: unreadable or missing file, unknown `@name`, bad format, checksum failure, unsupported version. |
-| 4 | Refused by a safety rule: existing output, no `--in-place` or `-o`, the game or another program has the files open, blocked rollback, bad names. |
-| 5 | Internal error: a panic, or the one detected bug of `svmap build` (the output did not read back to the same map). The message asks for a bug report. With `--json` the second case prints `{"error": {"kind": "internal", "message": ...}}`. |
+| 4 | Refused by a safety rule: existing output, an output inside a client folder, no `--in-place` or `-o`, the game or another program has the files open, blocked rollback, bad names. |
+| 5 | Internal error: a panic, or the one detected bug of `svmap build` (the output did not read back to the same map) or of `anim export` and `anim import` (the output did not read back the same; nothing is written and an existing file is kept). The message asks for a bug report. With `--json` the bug cases print `{"error": {"kind": "internal", "message": ...}}`. |
 | 130 | Cancelled. |
 
 A command over several inputs continues past bad inputs, reports each, and exits with the highest code met.
@@ -255,6 +260,41 @@ JSON: `{"items": [{"name", "status", "size", "plain_size", "crc", "crc_ok", "pad
 
 Guide: [SData files](../guides/sdata-files.md).
 
+## `shaiya anim`
+
+Animation and model files: `.ANI` (skeletal animations), `.3DC` (the skinned meshes they move), `.VANI`, `.MANI`, `.3DO` and `.3DE`. `export` and `import` write only the `-o` file (a new file; an existing one only with `--force`), never inside a client folder; the other commands only read. The formats are in [formats/ani.md](../formats/ani.md), [formats/3dc.md](../formats/3dc.md), [formats/vani.md](../formats/vani.md), [formats/mani.md](../formats/mani.md), [formats/3do.md](../formats/3do.md) and [formats/3de.md](../formats/3de.md). `info` and `export` read all six; `validate` and `compare` read `.ANI` files only and say so when given another format. A file is described only when it reads to its last byte; otherwise the command says so and exits 3. Every file was read on US EP4.5 only; the eight other matrix clients have their index only.
+
+| Command | Arguments and flags | Exit |
+|---|---|---|
+| `info` | `INPUT...` or `--from ARCHIVE [PATTERN]...` (all six formats) | 0; 3 a file does not read or is over 128 MiB (the others are still reported) |
+| `validate` | same as `info`; `.ANI` only | 0 no file has an error (warnings are allowed); 1 a file has an error; 3 a file does not read or is over 128 MiB |
+| `compare` | `CANDIDATE TARGET` or `CANDIDATE TARGET --from ARCHIVE` | 0 the candidate passes; 1 it does not; 3 a file does not read, a name that is not an `.ANI` (refused by its extension before it is read), `TARGET` is not in the archive, or a file is over 128 MiB |
+| `export` | `INPUT -o OUT.json` or `INPUT --from ARCHIVE -o OUT.json`, `--force` (all six formats) | 0 written; 2 `-o` does not end in `.json`; 3 the file does not read (a `.3DE` the reader refuses, a `.ANI` key that is NaN or infinite), is not one of the six, is not in the archive, is over 128 MiB, or the `-o` folder does not exist; 4 the output exists (without `--force`), is inside a client folder, or is the input; 5 a bug (the JSON did not read back to the same bytes; nothing is written) |
+| `import` | `IN.json -o OUT`, `--like TARGET [--from ARCHIVE]` (required for `.ANI`), `--force` | 0 written; 1 an `.ANI` that does not pass against `--like` (nothing written); 2 `--like` missing for an `.ANI`, `--like` for another format, `--from` without `--like`; 3 the JSON is malformed, unknown or newer, holds a refused value or a count over a limit, or is over 256 MiB, the `-o` extension is not the JSON's format, a file over 128 MiB, the `-o` folder does not exist; 4 as `export`; 5 a bug (the file written did not read back the same; nothing is written and an existing file is kept) |
+
+- Inputs are files, or folders searched recursively for names ending in `.ani`, `.3dc`, `.vani`, `.mani`, `.3do` or `.3de` in any letter case (`ARM.ANI`, `arm.Ani` and `arm.3dc` are all found; `validate` looks for `.ani` only). With `--from`, the inputs are patterns over the archive's visible files (default: the six extensions for `info`, `*.ani` for `validate`); only files of those formats that match are described (`.ani` only for `validate`). A file named on the command line that is not one of the six formats (or, for `validate` and `compare`, not an `.ANI`) is reported as `FAILED` with exit 3 without being read; a folder that cannot be listed is reported as `FAILED` too and the walk goes on to the other folders.
+- `info` prints one line per file, for example `Character/Human/ANI/huwm_000_x.ANI: animation, Character rig huwm (Human), 65 bones, end key 240 (8.0 s), 2,210 rotation keys, 130 translation keys, 0 errors, 1 warning` or `Mob.3DC: skinned mesh, 1,234 vertices, 2,100 triangles, 65 bones, highest vertex bone 64`; a `.VANI` as `PATH: vertex-animated model, 1 item, 8 vertices per step, 12 triangles, 12 steps, about 66 ms per step (inferred)`, a `.MANI` as `PATH: building motion, 108 bytes, 20 fields (every meaning inferred), tick 33 ms`, a `.3DO` as `PATH: 3DO mesh, 8 vertices, 12 triangles, 11 frames at 20 per second (inferred)` (the frames part only when the file has frames) and a `.3DE` as `PATH: effect mesh, 8 vertices, 12 triangles, 4 frames` or `..., static, no frame block`. The kind and rig come from an archive path only (`--from`); a file on disk gets neither. Seconds are the end key at 30 key units per second. A first field other than 0 is shown as `first field -1 (inferred: start key)`. A cloak mesh is shown as `cloak mesh without bones`.
+- `validate` prints each finding on stderr as `error: PATH: CODE: message` or `warning: PATH: CODE: message` (warnings are hidden by `--quiet`, errors never), then a summary line. The codes are the ones in [formats/ani.md](../formats/ani.md#what-the-toolkit-checks-validation-codes).
+- `compare` checks a candidate `.ANI` against the file it would replace. It prints `same skeleton as TARGET: 65 bones, parents and reference matrices identical`, or `the skeleton differs from TARGET:` with each difference (the first 10 of each kind, then `and N more reference matrix differences`); then its own line for the first field, `first field: same (0)` or `first field differs: candidate 0, target -1 (inferred: the start key; not checked in the game)`; then the candidate's validation errors; and last `passes` or `does not pass`. The candidate passes when its skeleton (bone count, every parent, every reference matrix bit for bit) is the same as the target's, it has the same first field (inferred to be the start key; not checked in the game) and it has no validation error. The first field is not part of the skeleton: it is reported as its own difference and `same skeleton` can be printed above a `does not pass`.
+- Validated offline only; the commands say nothing about what the game does with a file.
+- `export` turns a file into a JSON text (the schemas are in the format pages: [ani](../formats/ani.md#json-export-and-import), [3dc](../formats/3dc.md), [vani](../formats/vani.md), [mani](../formats/mani.md), [3do](../formats/3do.md), [3de](../formats/3de.md)). The format comes from the extension of `INPUT` (any letter case); `-o` must end in `.json`. `INPUT` is one file on disk, or with `--from` one exact path in the archive (not a pattern). The JSON's `source` is the archive path, or the file name only for a file on disk: it never holds a folder path. The file is read only when it is 128 MiB or less, and it must read to its last byte. The text is read back and compared with the file before anything is written, and the file written is read back again before it replaces anything.
+- `import` turns a JSON made by `export` back into a file. The format comes from the JSON's `format` key and `-o` must have that format's extension (any letter case). An unedited JSON gives back the exact bytes of the file it was made from. Unknown keys and other columns are refused.
+- `--like TARGET` is required for an `.ANI` and refused for the other five formats; `--from` says that `TARGET` is a path in an archive. The `.ANI` is written only when it passes the same check as `compare` (same skeleton, same first field (inferred: the start key; not checked in the game), no validation error); the import prints the lines `compare` prints, then `nothing written` and exits 1 when it does not pass. The other formats have no such check.
+- `export` and `import` write only the `-o` file, as a new file; an existing one is replaced only with `--force` (written beside it as a temp file, checked, then renamed: the old file survives a failed check). `-o` is refused (exit 4) inside a client folder (a folder with `data.sah`, one of the saved client folders, or a folder below either, also through a link) and when it is the input or the `--like` file. Put the result into a client with Replace or `archive replace`.
+- Size caps: a model file over 128 MiB is not read by any `anim` command (`FAILED: larger than 128 MiB: not read`, exit 3); a JSON over 256 MiB is not read by `import`.
+
+```
+$ shaiya anim info --from "@us" "character/human/ani/huwm_000_*"
+$ shaiya anim validate --from "@us"
+$ shaiya anim compare new.ani "Character/Human/ANI/huwm_117_x.ANI" --from "@us"
+$ shaiya anim export "Character/Human/ANI/huwm_117_x.ANI" --from "@us" -o wave.json
+$ shaiya anim import wave.json -o new.ANI --like "Character/Human/ANI/huwm_117_x.ANI" --from "@us"
+```
+
+JSON. `info`: `{"files": [...]}` where an `.ANI` entry is `{"path", "format": "ani", "kind", "rig", "race", "bones", "end_key", "seconds", "rotation_keys", "translation_keys", "first_field", "first_field_inferred": "start key", "issues": [{"code", "severity", "bone", "message"}]}`, a `.3DC` entry is `{"path", "format": "3dc", "layout": "skinned" or "skinned-with-second-mesh" or "cloak", "vertices", "triangles", "bones", "max_vertex_bone"}`, a `.VANI` entry is `{"path", "format": "vani", "items", "vertices_per_step", "triangles", "steps", "frame_ms", "frame_ms_inferred": "milliseconds per step", "textures", "collision_mesh"}`, a `.MANI` entry is `{"path", "format": "mani", "size": 108, "fields": [{"offset", "name", "value", "raw", "meaning", "inferred": true}]}` (a float that is not finite is written as text; `raw` is the stored bytes in hex), a `.3DO` entry is `{"path", "format": "3do", "vertices", "triangles", "frames", "frame_rate", "frame_rate_inferred": "frames per second", "texture"}`, a `.3DE` entry is `{"path", "format": "3de", "layout": "standard" or "static", "vertices", "triangles", "frames", "max_key" (null for the static layout), "max_key_inferred": true, "texture"}`, and a file that does not read is `{"path", "error"}`. `validate`: the same plus `"errors"` and `"warnings"` (totals). `compare`: `{"candidate", "target", "same_skeleton", "same_first_field", "passes", "differences": [{"kind": "bone_count" or "parent" or "matrix" or "first_field", "skeleton", "bone", "candidate", "target"}] (a `first_field` entry also has `"inferred": "start key"`), "candidate_issues": [...]}` (every difference, not only the first 10). A `compare` that refuses a name with another extension prints `{"candidate", "target", "error"}` and exits 3.
+
+JSON for `export` and `import`. `export`: `{"input", "format": "ani" or "3dc" or "vani" or "mani" or "3do" or "3de", "schema", "out", "bytes"}` (`bytes` is the length of the JSON written). `import`: `{"input", "format", "out", "bytes", "written": true}` and, for an `.ANI`, the keys of `compare` as well (`"candidate"` is `IN.json` as given and `"target"` is `--like` as given; with `--from`, the archive path). An `.ANI` that does not pass prints the keys of `compare` plus `"written": false` and exits 1.
+
 ## `shaiya svmap`
 
 Server map files (`<id>.svmap`; the format is in [formats/svmap.md](../formats/svmap.md)) and a client's `.wld` files. Nothing here edits the game: `build` is the only subcommand that writes, and only to the `-o` file. The editor's former command line (`svmap-editor check|dump|build|roundtrip|diff|wld-check|spawns|bulk`) maps one to one onto `shaiya svmap <command>` with the same arguments, but with this page's exit codes and JSON (the editor's 0/1/2 are gone) and with `--json` as the global flag.
@@ -325,7 +365,7 @@ Any `ARCHIVE` or `CLIENT` argument may then be `@name` (names are matched case-i
 ## `shaiya version`
 
 ```
-shaiya 0.3.2 (git 0123456789ab, x86_64-pc-windows-msvc)
+shaiya 0.4.1 (git 0123456789ab, x86_64-pc-windows-msvc)
 ```
 
-With `--json`: `{"version": "0.3.2", "git": "0123456789ab", "target": "x86_64-pc-windows-msvc"}`. `shaiya -V` prints the same line.
+With `--json`: `{"version": "0.4.1", "git": "0123456789ab", "target": "x86_64-pc-windows-msvc"}`. `shaiya -V` prints the same line.
