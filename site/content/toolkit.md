@@ -3,7 +3,7 @@
 Shaiya Toolkit is a separate open-source project by byyako: a command-line tool (`shaiya`) and two desktop apps for your own copy of Shaiya game data. These pages are a copy of its documentation.
 
 !!! info "Copy of the toolkit documentation"
-    Version v0.4.1, copied from the [project's repository](https://github.com/byyako/shaiya-toolkit/tree/v0.4.1). The copy is replaced at each release; the repository is the source.
+    Version v0.5.0, copied from the [project's repository](https://github.com/byyako/shaiya-toolkit/tree/v0.5.0). The copy is replaced at each release; the repository is the source.
 
 ## In short
 

@@ -656,7 +656,7 @@ Saving writes the `.svmap` file. The server reads it again when it is restarted,
 
 These checks compare your map folder with the client and with the server's own data files. They only read. No file changes.
 
-**What you need.** The map folder, the client folder and the server data folder. That is the folder with `Map.ini`, `MapWar.ini`, `NpcQuest.SData` and `Obelisk.ini`, usually the parent of the `Map` folder. The editor uses the parent of the map folder when it holds `Map.ini`. Otherwise set the folder in **Edit > Preferences...** on the Folders tab. Without a server data folder these rules are off, and the Problems tab says so.
+**What you need.** The map folder, the client folder and the server data folder. That is the folder with `Map.ini`, `MapWar.ini`, `NpcQuest.SData` and `Obelisk.ini`, usually the parent of the `Map` folder. The editor uses the parent of the map folder when it holds `Map.ini`. Otherwise set the folder in **Edit > Preferences...** on the Folders tab. A folder you set is always the one used. This holds even when the parent of the map folder has a `Map.ini` (test `the_server_data_folder_wins_over_the_svmap_parent`). A server with its INIs and its maps in two folders works that way. Set the map folder and the server data folder separately (test `map_ini_edit_and_svmap_save_work_on_a_split_gx_tree`). See [Works with Shaiya-GX](../guides/shaiya-gx.md). Without a server data folder these rules are off, and the Problems tab says so.
 
 **Where they show.** Pick the **all maps** scope in Problems. The group **Server and client** comes first, above the maps. A finding that names a map starts with its number. Click it to open that map. The badges in the map list count these findings too. The totals match `shaiya svmap check <folder> --client <client> --server-data <server data>`.
 
@@ -714,7 +714,7 @@ Edited client files go to a staging folder, for example `<folder>/data/world/2.w
 
 ![The status bar of a map whose client file was staged: the staged chip at the right](../assets/screenshots/svmap-editor/c1-staged.png)
 
-When the editor reads a client file, it looks in the staging folder first. A map that reads its `.wld` from there shows **staged** in the status bar. Clear the folder in Preferences to bring back the client's own copy. The game does not read the staging folder. The game reads `data.sah` first, so a loose file never replaces a file that the archive holds.
+When the editor reads a client file, it looks in the staging folder first. A map that reads its `.wld` from there shows **staged** in the status bar. Clear the folder in Preferences to bring back the client's own copy. The game does not read the staging folder. A loose file is expected never to replace a file that the archive holds (inferred; not checked in the game).
 
 ### Stage client map
 
@@ -1003,7 +1003,7 @@ Uninstall refuses when `data.sah` changed after the last install, or when the ol
 
 ### Copy loose
 
-**Copy loose** is for new maps. It copies a staged file to `data/` in the test client only when the archive has no entry with that path. The game reads the archive first (checked for US EP4.5 patch 108), so a loose copy of an existing path would be ignored. The window refuses those files and says why. It never replaces a file that is already there.
+**Copy loose** is for new maps. It copies a staged file to `data/` in the test client only when the archive has no entry with that path. The game is expected to read the archive first (inferred; not checked in the game), so a loose copy of an existing path would probably be ignored. The window refuses those files and says why. It never replaces a file that is already there.
 
 ### Bring your own client
 

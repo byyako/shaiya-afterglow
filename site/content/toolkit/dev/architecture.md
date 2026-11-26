@@ -62,6 +62,7 @@ core + seed + archive + patch  <-  shaiya-inspect
 libraries (now including svmap, svmap-tools and sdata)  <-  shaiya-cli
 shaiya-core + eframe / egui / rfd / serde  <-  shaiya-ui  <-  the GUI programs
 shaiya-ui (Paths/Env, theme) + svmap-tools + eframe / egui / egui-wgpu / wgpu / bytemuck / rfd  <-  shaiya-svmap-editor
+shaiya-clientdata also uses zune-jpeg (JPG) and png (PNG); shaiya-toolkit uses cpal only through its default `audio` feature (the sound player; `shaiya` never links it)
 shaiya-testkit: dev-dependency only (std only, depends on no toolkit crate)
 shaiya-build: build-dependency only
 ```
@@ -111,7 +112,7 @@ GUI: event -> Tasks::spawn(work(&Job)) on a worker thread -> TaskHandle::poll ea
 
 ## What later tools may assume
 
-- New tool = new `crates/<name>` plus a `TOOLS` entry in [`xtask/src/tools.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.4.1/xtask/src/tools.rs) ([adding-a-tool.md](adding-a-tool.md)).
+- New tool = new `crates/<name>` plus a `TOOLS` entry in [`xtask/src/tools.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.5.0/xtask/src/tools.rs) ([adding-a-tool.md](adding-a-tool.md)).
 - Errors: `shaiya_core::{Error, ErrorKind, Result}`; the CLI maps `ErrorKind` to exit codes ([the shaiya page](../tools/shaiya.md)).
 - Long work: library functions take `job: &shaiya_core::Job`; the GUI runs them through `shaiya_ui::Tasks::spawn`.
 - Writing: `shaiya_core::fs::{plan_output, make_backup, write_atomic, write_atomic_from}`; changes to a client folder go through `shaiya_archive::edit::apply_in_place` and `shaiya_patch::apply_with`, never around them.

@@ -246,8 +246,10 @@ nav:
           - Make a patch: toolkit/guides/make-a-patch.md
           - SData files: toolkit/guides/sdata-files.md
           - Replacing an animation: toolkit/guides/replacing-an-animation.md
+          - Models and animations in glTF: toolkit/guides/interchange.md
           - Undo and recovery: toolkit/guides/undo-and-recovery.md
           - Client health and clean-up: toolkit/guides/client-health.md
+          - Shaiya-GX folders: toolkit/guides/shaiya-gx.md
       - Formats:
           - Overview: toolkit/formats/home.md
           - Archive: toolkit/formats/archive.md
@@ -271,11 +273,17 @@ nav:
           - Building motion (.MANI): toolkit/formats/mani.md
           - .3DO meshes: toolkit/formats/3do.md
           - Effect meshes (.3DE): toolkit/formats/3de.md
+          - Character part lists (.MLT): toolkit/formats/mlt.md
+          - Monster part lists (.MON): toolkit/formats/mon.md
+          - Item model lists (.ITM): toolkit/formats/itm.md
           - Textures: toolkit/formats/textures.md
+          - Sounds (.wav): toolkit/formats/wav.md
+          - "JPG, PNG and OGG": toolkit/formats/jpg-png-ogg.md
           - sysmsg and map names: toolkit/formats/sysmsg.md
           - TacticsZone.zon: toolkit/formats/tacticszone-zon.md
           - Afterglow mobs.psv: toolkit/formats/mobs-psv.md
           - "SVMap Editor's own files": toolkit/formats/svmap-editor-files.md
+          - Loose data folders: toolkit/formats/loose-client.md
           - Toolkit files in a client folder: toolkit/formats/toolkit-files.md
       - Version matrix: toolkit/version-matrix.md
       - FAQ: toolkit/faq.md

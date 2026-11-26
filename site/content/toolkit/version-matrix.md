@@ -1,6 +1,6 @@
 # Version matrix
 
-What the toolkit parses on which client. This table mirrors `EXPECTED` and `NUMBERS` in [`crates/shaiya-matrix-tests/src/lib.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.4.1/crates/shaiya-matrix-tests/src/lib.rs); the matrix tests fail when a result differs, an improvement included, and the code, the table in the test and this page are updated in the same commit.
+What the toolkit parses on which client. This table mirrors `EXPECTED` and `NUMBERS` in [`crates/shaiya-matrix-tests/src/lib.rs`](https://github.com/byyako/shaiya-toolkit/blob/v0.5.0/crates/shaiya-matrix-tests/src/lib.rs); the matrix tests fail when a result differs, an improvement included, and the code, the table in the test and this page are updated in the same commit.
 
 Client ids: `us-108` (US patch level 108), and the eight test clients `ru-ep3`, `ru-ep45`, `ru-ep54`, `fr-ep54`, `phoenix-ep63`, `kr-ep8`, `fawkes-v68`, `cn-ep4` (region and episode). `ru-ep54` has an index only: its data file is not available, so every capability that needs file contents is `n/a` there.
 
@@ -56,6 +56,16 @@ Client ids: `us-108` (US patch level 108), and the eight test clients `ru-ep3`, 
 | `.3DE` files the index lists (index only: the number is the visible `.3DE` files of the index; no contents were read on the eight test clients) | OK 469 | OK 640 | OK 718 | OK 756 | OK 708 | OK 892 | OK 925 | OK 1,344 | OK 611 |
 | `Mesh3de::parse` reads a `.3DE` with exactly one of its two layouts and `to_bytes` gives it back byte for byte; any other file is refused with the reason (the number is the files that read) | OK 467 of 469 (2 refused, named on the format page) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | `modeljson::export` then `import` gives every `.3DE` the reader reads back byte for byte; the files it refuses stay refused (the number is the files that came back) | OK 467 of 469 (2 refused, named on the format page) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `.MLT` files the index lists (index only: the number is the visible `.MLT` files of the index; no contents were read on the eight test clients) | OK 112 | OK 112 | OK 112 | OK 112 | OK 112 | OK 125 | OK 133 | OK 134 | OK 112 |
+| `Mlt::parse` reads every `.MLT` to the last byte and `to_bytes` gives it back byte for byte | OK 112 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `.MON` files the index lists (index only: the number is the visible `.MON` files of the index; no contents were read on the eight test clients) | OK 16 | OK 16 | OK 16 | OK 16 | OK 16 | OK 16 | OK 16 | OK 17 | OK 16 |
+| `Mon::parse` reads every `.MON` to the last byte and `to_bytes` gives it back byte for byte | OK 16 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `.ITM` files the index lists (index only: the number is the visible `.ITM` files of the index; no contents were read on the eight test clients) | OK 17 | OK 17 | OK 17 | OK 17 | OK 17 | OK 17 | OK 17 | OK 17 | OK 17 |
+| `Itm::parse` reads every `.ITM` to the last byte and `to_bytes` gives it back byte for byte | OK 17 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| Texture index: `.3DC` and `.3DO` meshes that the `.MLT`, `.MON` and `.ITM` lists pair with at least one texture that exists (the number is the meshes) | OK 2,237 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `.wav` files the index lists (index only: the number is the visible `.wav` files of the index; no contents were read on the eight test clients) | OK 1,019 | OK 1,024 | OK 1,024 | OK 1,076 | OK 1,679 | OK 1,207 | OK 1,153 | OK 1,257 | OK 1,587 |
+| `wav::parse_header` reads the header of every `.wav` (the number is the files) | OK 1,019 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| `texture::decode` decodes every `.jpg` to RGBA (the number is the files) | OK 22 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 
 Reading the table:
 
@@ -86,6 +96,8 @@ Reading the table:
 - The `.3DO` rows work the same way as the `.ANI` rows: the first counts the `.3DO` files each client's index lists (no contents read); the second reads every `.3DO` on `us-108` (US EP4.5) to the last byte and is `n/a` on the eight test clients (no `data.saf` in the test set; index only). Only one file of `us-108` has frames. Whether a later episode's `.3DO` files read is not checked. See [3do.md](formats/3do.md).
 - The `.3DE` rows: the first counts the `.3DE` files each client's index lists (no contents read). The second reads every `.3DE` on `us-108` (US EP4.5) with exactly one of its two layouts: 467 of the 469 files read and write back byte for byte, and the other 2 (`004.3de` and `Deathknight007.3DE`) follow neither layout and are refused with the reason, never half-read; the cell is `OK` because nothing else failed. It is `n/a` on the eight test clients (index only). Whether a later episode's `.3DE` files read is not checked. See [3de.md](formats/3de.md).
 - The JSON rows (`.ANI`, `.3DC`, `.VANI`, `.MANI`, `.3DO`, `.3DE`) read every file of that kind on `us-108` (US EP4.5), export it with `modeljson::export` and import the text with `modeljson::import`; the cell is `OK` when every file comes back byte for byte (validated offline). They are `n/a` on the eight test clients (no `data.saf` in the test set; index only). For `.3DE` the 2 files the reader refuses must be refused by the export too. See the format pages.
+- The list-file rows (`.MLT`, `.MON`, `.ITM`) work the same way as the `.3DO` rows: the first of each pair counts the files each client's index lists (no contents read); the second reads every file of that kind on `us-108` (US EP4.5) to the last byte and writes it back byte for byte (112 `.MLT`, 16 `.MON` and 17 `.ITM`; validated offline). They are `n/a` on the eight test clients (index only). See [mlt.md](formats/mlt.md), [mon.md](formats/mon.md) and [itm.md](formats/itm.md).
+- The texture-index row reads every list file of `us-108` (US EP4.5) and counts the meshes that have a pair whose texture file exists in the archive (validated offline); it is `n/a` on the eight test clients (index only). See [textures.md](formats/textures.md).
 
 ## SVMap Editor and `shaiya svmap`
 
@@ -111,3 +123,19 @@ Shaiya SVMap Editor and `shaiya svmap` were written for and verified on the US E
 When a client opens, the editor (on the client chip) and `shaiya svmap check`, `spawns` and `bulk` (as `note:` lines and in the JSON `notes`) say when `Monster.SData` or `NpcQuest.SData` is missing or did not read with the EP4.5 layout, and how many ids of the map-name table the client's `sysmsg-uni.txt` lacks. What was checked in the game and what was not is in [the editor guide](tools/svmap-editor.md#what-was-checked-in-the-game).
 
 Run it on your own copies: [dev/testing.md](dev/testing.md#the-version-matrix).
+
+## Shaiya-GX
+
+Shaiya-GX (EP5.4) is not a column of the table above: no Shaiya-GX file contents were opened, so no count is asserted. The row and the table below say what is known and from where; the page [Shaiya-GX folders](guides/shaiya-gx.md) has the same labels in full.
+
+| Capability | Shaiya-GX (EP5.4): layout reference, no file contents |
+|---|---|
+| index entries, `Index::parse`, `to_bytes` | n/a (no `data.sah`; the client data is a loose folder, read from Shaiya-GX docs/data-formats.md lines 3-16) |
+| file formats of models, animations, world, effects, SData | original binary formats, read from Shaiya-GX docs/data-formats.md lines 30-33; not checked by us on a Shaiya-GX file |
+| images, icons, audio | PNG and Ogg Vorbis, read from Shaiya-GX docs/data-formats.md lines 22-36 and 79-89; the toolkit writes neither |
+| `Character/Skill.SData` | EP5, nine slots, read from Shaiya-GX docs/data-formats.md lines 34 and 98; our `skill-9` layout reads one EP5.4 client's table (the `fr-ep54` column), not a Shaiya-GX table |
+
+| Install profile | What the tests used | Tests |
+|---|---|---|
+| Client: loose data folder (`Client/data`) | a synthetic folder; US EP4.5 files copied into a Shaiya-GX-shaped folder (opt-in) | `a_loose_client_browses_and_previews_like_an_archive`, `loose_replace_then_rollback_restores_the_bytes`, `converted_media_is_refused_on_a_gx_layout_and_allowed_on_a_plain_one`; opt-in `an_extracted_copy_of_us_client_files_reads_as_a_loose_client` |
+| Server: split folders (`data/game` for the INIs and `NpcQuest.SData`, `data/maps` for the maps) | a synthetic tree | `check_with_split_server_folders`, `sdata_in_place_on_a_gx_server_tree_keeps_a_bak`, `map_ini_edit_and_svmap_save_work_on_a_split_gx_tree` |

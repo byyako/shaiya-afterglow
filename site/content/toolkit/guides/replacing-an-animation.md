@@ -76,6 +76,14 @@ shaiya archive replace "@mymod" my.ANI --as "Character/Human/ANI/huwm_117_x.ANI"
 
 The same checks run, print a warning for each finding and never change the exit code. `--in-place` writes a journal; without it you must name `-o` for a new pair of files. See [mod files](mod-files.md).
 
+**A loose data folder** (a client without `data.sah`, such as the `data` folder of a Shaiya-GX install; [the folder rules](../formats/loose-client.md)): in Shaiya Toolkit the same right-click works once the client has a confirmed backup folder, and **Apply to client...** writes the file into the folder through the loose journal. On the command line:
+
+```
+shaiya loose replace "@gxmod" my.ANI --as "Character/Human/ANI/huwm_117_x.ANI"
+```
+
+The file is checked first (it must read to its last byte as an `.ANI`, and nothing is written when it does not), the original goes to the journal in the backup folder, and `shaiya loose rollback "@gxmod"` puts it back. The skeleton comparison with the file it replaces runs when you queue the file in Shaiya Toolkit, as for an archive client (test `a_replacement_with_another_skeleton_asks_before_it_is_queued_on_a_loose_client`). Restart the game to see the change. Not tried in a game; see [Changing a loose folder](../formats/loose-client.md#changing-a-loose-folder).
+
 A patch build (`shaiya patch build`, the Patch builder) has no copy of the client to compare with, so it checks that the file reads and has no validation error, but cannot run the skeleton check. Run `anim compare` yourself before building.
 
 ## 7. Look at it
@@ -92,11 +100,33 @@ Every change you apply is journaled, except with `--no-journal` or Compact, whic
 shaiya patch rollback "@mymod"
 ```
 
-puts `data.sah` and `data.saf` back byte for byte. See [undo and recovery](undo-and-recovery.md) for what can block a rollback.
+puts `data.sah` and `data.saf` back byte for byte. See [undo and recovery](undo-and-recovery.md) for what can block a rollback. For a loose data folder the command is `shaiya loose rollback "@name"`, and it puts the replaced file back from the journal.
 
 ## 9. Share it
 
 Queue the replacement in the Archive tab and press **Make patch...**, or use `shaiya patch build`, then sign and publish as in [make a patch](make-a-patch.md). Players apply the patch the usual way and can roll it back.
+
+## Retime, trim or copy tracks
+
+Three tools make a new `.ANI` from one that exists, without editing JSON. Each result must pass the same check as `compare` against the file it was made from (same skeleton, same first field, no validation error), or nothing is written.
+
+- **Retime** makes the animation longer or shorter: `shaiya anim edit retime huwm_117_x.ANI --from "@us" --factor 0.5 -o fast.ANI` (a factor from 0.1 to 10), or `--seconds 2` for a length. Every bone that has a track is sampled again at each whole key of the new length, so no two keys collide, and the first and the last pose of the original stay the first and the last pose of the result (detail between two whole keys of the new length is lost, for example the peaks of a very fast motion at half length). Most keys that a straight line (for rotations, a slerp) reproduces within 1e-5 are dropped; a long straight run keeps one key in 64.
+- **Trim** keeps a part: `shaiya anim edit trim huwm_117_x.ANI --from "@us" --start 10 --end 40 -o short.ANI` keeps keys 10 to 40 and moves them to the file's first field. A part outside the animation is refused.
+- **Copy tracks** takes the rotation and/or translation tracks of some bones from another animation: `shaiya anim edit copy-track a.ANI --source b.ANI --bones 3,4,5 --rotation -o mixed.ANI`. Both files need the same skeleton and first field, or it is refused with the differences.
+
+The outputs follow the rules of `import`: a new file (`--force` replaces one), never inside a client folder. In Shaiya Toolkit, right-click an `.ANI` and choose **Edit animation...**: the window shows the result as you change the settings, **Save as new file...** writes it, and **Queue as replacement** adds it to the queued changes like Replace with file. All of this is validated offline against the toolkit's own pose rules; how the game plays an edited file has not been tested.
+
+## Compare two animations
+
+To see how your animation differs from the one it replaces, or how two animations of a rig differ, compare their poses:
+
+```
+shaiya anim diff my.ANI "Character/Human/ANI/huwm_117_x.ANI" --from-b "@mymod"
+```
+
+`A` is the first file and `B` the second (each a file on disk, or with `--from` / `--from-b` a path in an archive). The command prints `identical: ...` and exits 0, or lists what differs and exits 1: the skeleton (bone count, parents, reference matrices) and the first field the way `compare` does, the end keys, and the bones whose pose differs, largest turn first, with the largest turn in degrees and the largest move in units over all keys, and how many keys each file has for the bone. It compares the toolkit's own computation of the poses (the same one the player uses); it says nothing about what the game does with either file. A difference in the skeleton is what `compare` refuses.
+
+In Shaiya Toolkit, right-click an `.ANI` in the Archive tab and choose **Compare with...**: pick another `.ANI` of the same folder, or "the same file in" another saved client (that client's archive is opened read-only), and press **Compare**. To export a whole folder of animations as JSON at once (to diff or edit them as text), right-click the folder and choose **Export folder as JSON...**, or use `shaiya anim export "Character/Human/ANI/" --from "@us" --out-dir json-out`. In a `Character/<race>/ANI` folder the **Rig** box shows the animations of one rig only, and a `.3DC` mesh's **Animation** box plays any animation of its rig on it.
 
 ## What was seen in the game
 

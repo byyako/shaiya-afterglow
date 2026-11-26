@@ -2,6 +2,8 @@
 
 `.3DC` files are skinned meshes: vertices that each follow one or two bones of a skeleton, plus the triangles between them. They live in the `3DC` folders of the archive (for example `Character/<race>/3DC`, `Monster/3DC`). The bones are the ones of an animation (`.ANI`, see [ani.md](ani.md)); the format has no bone names, so a mesh and an animation are matched by bone index.
 
+The file names no texture (the name is empty in 2,429 of the 2,431 `.3DC` files of `us-108`; validated offline by `every_list_file_of_the_us_client_reads_and_writes_back`): the list files do, see [`.MLT`](mlt.md), [`.MON`](mon.md) and [`.ITM`](itm.md).
+
 All numbers are little-endian and there is no header. A file is read only when it ends exactly after the last face.
 
 ## Layouts as read
@@ -28,7 +30,7 @@ A vertex is 40 bytes, in this order:
 | position | f32 x 3 | x, y, z |
 | weight | f32 | the share of `bone1`; the rest goes to `bone2` |
 | `bone1`, `bone2` | u8, u8 | bone indices |
-| `pad` | u16 | not always 0: kept as read |
+| `pad` | u16 | bytes 18 and 19; not always 0: kept as read. Byte 18 is non-zero in 1,185 of the 1,328,909 vertices of meshes with a bone block of US EP4.5 (69 files) and then always a valid bone index of its mesh (measured by the opt-in test `the_3dc_pad_byte_18_is_a_valid_bone_when_set`); Shaiya-GX reads it as a possible third bone slot. Read from the client binary (US EP4.5): the client's skinning code reads only `bone1` and `bone2`, so these two bytes are not used for skinning. The toolkit does not use them |
 | normal | f32 x 3 | |
 | uv | f32 x 2 | texture coordinates |
 
@@ -62,7 +64,7 @@ On US EP4.5, each of the 16 character rigs posed with its first `<rig>_000_` ani
 | `shaiya anim export` and `import` (command line) | `export` turns a file into JSON and `import` turns the JSON back into the file; both write only their `-o` file ([JSON](#json-export-and-import)) |
 | Shaiya Toolkit, Archive tab | Export as JSON... writes the JSON of the selected `.3DC` file to a file outside every client folder ([JSON](#json-export-and-import)); the Toolkit imports nothing |
 
-Selecting a `.3DC` in the Archive tab shows its first mesh at rest, in plain grey with the wire, under a header: "Skinned mesh: N vertices, N triangles, N bones", "Cloak mesh without bones: N vertices, N triangles", or, for the layout with a second mesh, the same with "a second mesh follows (N vertices); the picture shows the first". A weak line says "shown in the mesh's own rest pose, plain grey (the mesh file names no texture)", or "(textures are not looked up for skinned meshes)" for a mesh that does name one. A `.3DC` is never shown as text, even when its bytes look like text: a file that does not read to the last byte (or that two layouts read) shows the reader's error and the bytes as hex.
+Selecting a `.3DC` in the Archive tab shows its first mesh at rest, with the wire, under a header: "Skinned mesh: N vertices, N triangles, N bones", "Cloak mesh without bones: N vertices, N triangles", or, for the layout with a second mesh, the same with "a second mesh follows (N vertices); the picture shows the first". The mesh is drawn with the texture a list file names for it ([which texture a model uses](textures.md#which-texture-a-model-uses); the name inside the `.3DC` is not used) and a weak line says which: "texture NAME from LIST (record N); ALPHA", with a Texture box when a list names several. Without a record, with a texture that is not in the archive or one that does not read, or with the Textures check box off, the mesh is drawn grey and a weak line says why ("no list file names a texture for this mesh; drawn grey", "texture NAME is not in the archive; drawn grey", "texture NAME could not be read; drawn grey", "textures are turned off; drawn grey"). A `.3DC` is never shown as text, even when its bytes look like text: a file that does not read to the last byte (or that two layouts read) shows the reader's error and the bytes as hex.
 
 ## JSON (export and import)
 

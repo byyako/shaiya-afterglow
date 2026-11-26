@@ -48,6 +48,23 @@ A journal is what a rollback reads: it restores the index copy, cuts `data.saf` 
 
 Patches and edits cannot target a path inside the backup folder: such a name is refused.
 
+## Loose journals and the loose marker (`format=2`)
+
+A loose data folder ([loose-client.md](loose-client.md)) keeps its journals in the backup folder you confirmed for it, never in the data folder. Each change is a folder `<UTC stamp>-<NNNN>-<label>/` with `journal.txt`, the copies `files/<path>` of every file the change replaced or removed, and, after a forced rollback or a recovery, `saved/<path>`. `journal.txt` is the same kind of `key=value` text as the archive journal above, with these keys (the archive rollback refuses a journal of this kind, test `archive_rollback_refuses_a_loose_journal`; unknown keys are ignored and a damaged file is an error, test `a_damaged_journal_or_copy_is_an_error_not_a_panic_and_blocks_the_rollback`):
+
+| Key | Meaning |
+|---|---|
+| `format` | `2` |
+| `id`, `label`, `created_utc`, `tool` | as in the archive journal |
+| `kind` | `loose-edit` (an add, replace, remove or Apply) or `loose-patch` (a patch) |
+| `data` | the absolute path of the data folder the change was made in |
+| `state` | `pending` (written first), `applied` or `rolled-back` |
+| `rolled_back_utc` | when it was rolled back or recovered, else empty |
+| `dir` (repeated) | a folder the change made, relative to the data folder, shallowest first (the rollback removes it when empty) |
+| `loose` (repeated) | tab separated: `1` if the file existed before or `0`; the SHA-256 of the copy in `files/` or `-`; the SHA-256 the change wrote or `-` for a removed file; the copy's path inside the journal or `-`; the path below the data folder |
+
+`loose.toolkit-pending` in the backup folder is the marker of a loose change or rollback in progress: `format=2`, `op` (`apply` or `rollback`), `label`, `journal` (the absolute path of the journal folder) and `data`. It is created only when there is none and only by the program that holds the exclusive lock on `loose.toolkit-lock` (an empty file in the same folder): two changes cannot run at once, a marker whose lock is held belongs to a change that is running now and is never recovered, and a marker whose lock is free was left by a program that stopped. Recovery ([undo and recovery](../guides/undo-and-recovery.md#loose-data-folders)) removes it. Tests: `an_interrupted_change_is_recovered_on_the_next_open`, `an_interrupted_rollback_is_finished`, `a_running_change_is_never_recovered_pruned_or_rolled_back_by_another`, `a_marker_with_a_free_lock_is_an_interrupted_change`.
+
 ## The pending marker: `data.toolkit-pending`
 
 The marker exists only while a change or a rollback is running, or was interrupted. It is written before the first byte is appended to `data.saf` and removed when the change ends. It holds:
@@ -110,6 +127,18 @@ A clean-up ([Client health](../guides/client-health.md)) moves leftover files as
 Put back reads the manifest: it refuses (moving nothing) when a `from` name is already taken or a path is not a plain relative path, and otherwise renames each file that is in the cleanup folder back, writing the manifest after each. A file that is not in the cleanup folder but is in place already counts as in place (a `planned` file whose rename never happened); a file found in neither place is reported. Only renames are used, within the client folder; nothing is copied or deleted.
 
 A patch's loose file that you protect (`patch apply --protect NAME`) is written as `NAME.new` and the original is left alone; Shaiya Toolkit's Apply does not protect any name.
+
+## The saved client list (`shared.json`, key `clients`)
+
+Each saved client has `name`, `path`, `added_utc` and `note`. A loose data folder ([loose-client.md](loose-client.md)) has three more keys, written only for it:
+
+| Key | Meaning |
+|---|---|
+| `kind` | `loose` (omitted for an archive client; a list without it loads every entry as an archive client; test `an_old_client_list_without_kind_loads_as_archive`) |
+| `data` | the `data` folder when it differs from `path` (which is the install root) |
+| `backups` | the backup folder the person confirmed, outside `data`; none until one is chosen |
+
+The three keys round trip and are left out for an archive client (test `kind_data_and_backups_round_trip_and_are_omitted_for_archive`). **Older versions.** A 0.4.1 Shaiya Toolkit or editor lists a loose entry as an archive client (it does not open: there is no `data.sah`) and drops `kind`, `data` and `backups` the next time it changes the list. Version 0.5.0 offers "Detect as loose folder" for such an entry, and the entry is read-only until a backup folder is confirmed again.
 
 ## What is not written into a client folder
 

@@ -17,7 +17,7 @@ Every release has two zips per platform:
 
 `SHA256SUMS.txt` on the release page lists `<sha256>  <file>` for every zip. Compare:
 
-- Windows (PowerShell): `Get-FileHash .\shaiya-0.4.1-windows-x86_64.zip -Algorithm SHA256`
+- Windows (PowerShell): `Get-FileHash .\shaiya-0.5.0-windows-x86_64.zip -Algorithm SHA256`
 - Linux: `sha256sum -c SHA256SUMS.txt --ignore-missing`
 - macOS: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`
 
@@ -43,13 +43,15 @@ Shaiya SVMap Editor keeps its settings, log, recovery files and backups of saved
 cargo build --release
 ```
 
-with stock Rust (`rustup`, stable). The programs are in `target/release`.
+with stock Rust (`rustup`, stable; Rust 1.89 or newer, the `rust-version` of the workspace). The programs are in `target/release`.
 
 On Linux the GUI needs development packages (the names are those CI installs on Ubuntu):
 
 ```
-sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libx11-dev pkg-config
+sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libx11-dev libasound2-dev pkg-config
 ```
+
+`libasound2-dev` is for the sound player of Shaiya Toolkit (ALSA). A Linux build of that program needs `libasound2` (ALSA) at run time, because the program links it (not tested on a machine without it). To build it without audio, use `cargo build --release -p shaiya-toolkit --no-default-features`; that build shows "Built without audio" in place of the player.
 
 Windows and macOS need nothing besides Rust.
 
