@@ -2,7 +2,7 @@
 
 A prompt for a Claude session that has the client repository and its analysis tools open (Ghidra or REA on the US `game.exe`, 2010-04-26,
 patch 108, SHA-256 `5f045bcb…01a6`). The facts are from the server runs of 2026-11-12 and 2026-11-15
-(`docs/testing/load-pvp.md`). It asks for static analysis only; the answers go to `docs/client/crash-many-in-view.md`.
+(`docs/testing/load-pvp.md`). It asks for static analysis only; the answers go to a new page, `crash-many-in-view.md` in `docs/client/`.
 
 ```
 Task: find out why the stock EP4.5 client (US game.exe, build 2010-04-26, patch level 108) crashes when many other players are in view,
@@ -34,7 +34,7 @@ Questions, in this order:
 5. The crash reporter (MiniDumper, the `MiniDumperReport_*` settings): where it writes a dump and how to read the faulting address from
    it, so the next crash can be matched to a function.
 
-Deliverable: docs/client/crash-many-in-view.md in the server repository, written as the other client pages are (addresses, the status
+Deliverable: crash-many-in-view.md in docs/client/ of the server repository, written as the other client pages are (addresses, the status
 words, no machine-specific paths), ending with: (a) the most likely cause(s), each with its status word; (b) what the server can do
 that keeps the original's behaviour for other cases (send fewer players in view, throttle appearance or rebirth packets, do not send a
 particular packet to a particular state), and which of those would test the cause; (c) the questions that only a live session or a

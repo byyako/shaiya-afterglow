@@ -31,7 +31,7 @@ although the latencies and the CPU were better.
 
 ## 2. The instrumentation
 
-A probe build of `5f74544` in the worktree `target/maps-probe/wt` (uncommitted, never on `main`): `crates/game-server/src/maps_probe.rs`
+A probe build of `5f74544` in the worktree `target/maps-probe/wt` (uncommitted, never on `main`): `maps_probe.rs` in `crates/game-server/src/`
 plus small edits to `zone.rs` (`Zones::maps` is `#[track_caller]` and does `Relock::guard`'s steps by hand; `MapsGuard` gets a `Drop`
 that keeps the field order lock, timer, scope, before 023d594), `outbox.rs` (`deferred_len`) and `server/tasks.rs` (the probe's lines after each stats
 line). Per call site of `Zones::maps` (the caller's file and line) and per 10 s it logs:

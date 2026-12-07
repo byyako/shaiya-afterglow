@@ -241,7 +241,7 @@ int EffectFile::Load()
 
 **The tool itself.** It does one small job: list and copy the meshes and textures that a set of effects needs. That job is still
 useful when a new or changed effect has to go into a patch, because the client looks up every name in the archive and an effect whose
-`.3DE` or `.dds` is missing loses that mesh or texture. A script does the same job in a few lines (`tools/formats.py` already reads the
+`.3DE` or `.dds` is missing loses that mesh or texture. A script does the same job in a few lines (the client repository's `tools/formats.py` already reads the
 two name lists) and can do more: check that every name exists, report names used by no effect, and write the archive paths directly.
 The tool cannot make or edit effects. It has no emitter fields, no preview and no writer.
 
@@ -251,7 +251,7 @@ sequence `delay`, the exact facing matrices).
 **What a replacement effect tool would need** (from `formats.md` and the game's loader and renderer):
 
 - A reader and writer for the whole `.EFT` layout in `formats.md`, round-trip exact on all 446 files (the parser in
-  `tools/formats.py` already consumes every file to the last byte).
+  the client repository's `tools/formats.py` already consumes every file to the last byte).
 - `.3DE` reading with the irregular files listed in `formats.md`, and DXT `.dds` loading.
 - A preview that follows the game's update and draw (`0x54a0f0`/`0x54acd0` update, `0x5484d0` billboards, `0x548070` meshes, the
   blend list at `0x6b61f0`, colour/velocity/size keys, the texture flip-book, the 200-particle limit), and sequence playback.
